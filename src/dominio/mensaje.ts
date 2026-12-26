@@ -2,7 +2,7 @@
 // la persona siempre revisa. Todo ocurre en el equipo, sin servicios externos.
 import { escribir, interpretar, normal } from '../mapa/direcciones'
 import { buscarEnlace } from '../mapa/enlaces'
-import type { QuienPaga } from './tipos'
+import type { Medio, QuienPaga } from './tipos'
 
 export interface ClienteConocido { nombre: string; telefono: string }
 export interface PedidoEntendido {
@@ -12,6 +12,8 @@ export interface PedidoEntendido {
   producto?: string
   /** Cero significa que ya está pagado. */
   valor?: number
+  /** Lo que el cliente ya adelantó del producto. */
+  abono?: { importe: number; medio?: Medio }
   quienPaga?: QuienPaga
   indicaciones?: string
 }
@@ -91,7 +93,7 @@ function leerTelefono(t: string) {
   return { telefono: d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : d, desde: m.index, hasta: m.index + m[0].length }
 }
 
-export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = [], esLugar: (t: string) => boolean = () => false): PedidoEntendido {
+export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = [], esLugar: (t: string) => boolean | string = () => false): PedidoEntendido {
   const r: PedidoEntendido = {}
   let texto = aclarar(mensaje)
 
@@ -152,7 +154,19 @@ export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = []
   ]
   for (const [quien, re] of pagos) { const m = re.exec(t); if (m) { r.quienPaga = quien; tapar(m.index, m.index + m[0].length); break } }
 
-  // 5. Valor del producto.
+  // 5. Lo que ya adelantó, antes que el valor: "cuesta 50.000 y ya abonó 20.000".
+  const monto = '\\$?\\s*\\d[\\d.,]*(?:\\s*(?:mil|k|lucas|pesos)\\b)?'
+  const adelanto = '(?:abon(?:o|a|aron|ado|e)|adelant(?:o|a|aron|ado)|anticip(?:o|a|aron|ado))'
+  const ab = new RegExp(`\\b(?:ya\\s+)?(?:me\\s+|nos\\s+)?(?:hizo un\\s+|dio un\\s+|con un\\s+|tiene un\\s+)?${adelanto}\\b(?:\\s+(?:de|por|es|ya|con|:))*[\\s:]*(${monto})`).exec(t)
+    ?? new RegExp(`\\b(?:ya\\s+)?(?:me\\s+|nos\\s+)?(?:dio|pago|transfirio|consigno)\\s+(${monto})\\s+(?:de|como)\\s+(?:abono|adelanto|anticipo)\\b`).exec(t)
+  const importe = ab && leerValor(`cobrar ${ab[1]}`)?.valor
+  if (ab && importe) {
+    const medio = /^\s*(?:de|pesos)?\s*(?:por|en|a|con)\s+(?:el\s+|la\s+)?(nequi|daviplata|transferencia|efectivo)\b/.exec(t.slice(ab.index + ab[0].length))
+    r.abono = { importe, ...(medio && { medio: medio[1] as Medio }) }
+    tapar(ab.index, ab.index + ab[0].length + (medio?.[0].length ?? 0))
+  }
+
+  // 6. Valor del producto.
   if (rotulado.valor) r.valor = leerValor(`cobrar ${normal(aclarar(rotulado.valor))}`)?.valor ?? (/pag|cancelad|cero|^\s*\$?\s*0/.test(normal(rotulado.valor)) ? 0 : undefined)
   const v = leerValor(t)
   const pagado = /\b(?:ya\s+(?:esta|estan|lo|la|me|nos|le|te)?\s*(?:pago|pague|pagamos|pagado|pagada|pagos|pagaron|pagó|cancelo|cancelado|cancelada|transfirio|consigno)|ya pago|(?:esta|estan)\s+(?:pago|paga|pagado|pagada|pagos|cancelad[oa])|no (?:hay que |se le |le )?(?:cobrar|cobra|cobres|cobren)(?:le)?(?: nada)?|nada (?:que|por) cobrar|cobrar cero)\b/.exec(t)
@@ -164,7 +178,7 @@ export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = []
   if (pagado) { const i = t.indexOf(pagado[0]); if (i >= 0) tapar(i, i + pagado[0].length) }
   if (r.valor === undefined) delete r.valor
 
-  // 6. Quién recibe: primero un cliente conocido, luego lo que sigue a "para", "a nombre de"...
+  // 7. Quién recibe: primero un cliente conocido, luego lo que sigue a "para", "a nombre de"...
   const digitos = (x: string) => x.replace(/\D/g, '').slice(-10)
   let conocido = r.telefono ? clientes.find((c) => digitos(c.telefono) === digitos(r.telefono!)) : undefined
   const verbo = '(?:enviar?|llevar?|mandar?|entregar?|envia|lleva|manda|entrega)(?:le|les|me)?'
@@ -203,16 +217,17 @@ export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = []
   }
   if (conocido) { r.nombre = !r.nombre || normal(conocido.nombre).startsWith(normal(r.nombre)) ? conocido.nombre : r.nombre; r.telefono ??= conocido.telefono }
 
-  // 7. Un sitio conocido, si no hubo dirección: "llevar al centro comercial Campanario".
+  // 8. Un sitio conocido, si no hubo dirección: "llevar al centro comercial Campanario".
   if (!r.direccion) for (const m of t.matchAll(new RegExp(`\\b(?:en|al|a la|a el|a|hasta|direccion(?: es)?|para)\\s+(?:el\\s+|la\\s+)?([\\p{L}\\d][\\p{L}\\d ]{3,45}?)(?:${LIMITE}|(?=\\s*\\|)|(?=\\s(?:para|cobr|vale|a nombre|recibe|con|tel(?:efono)?|cel(?:ular)?|numero|son)\\b))`, 'gu'))) {
     const desde = m.index + m[0].length - m[1].length, sitio = texto.slice(desde, m.index + m[0].length).trim()
-    if (!esLugar(sitio)) continue
-    r.direccion = frase(sitio)
+    const lugar = esLugar(sitio)
+    if (!lugar) continue
+    r.direccion = typeof lugar === 'string' ? lugar : frase(sitio)
     tapar(m.index, m.index + m[0].length)
     break
   }
 
-  // 8. Lo que queda es el producto.
+  // 9. Lo que queda es el producto.
   if (rotulado.producto) r.producto = frase(rotulado.producto)
   else {
     const inicio = /^(?:\s|[-•:]|\b(?:hola|holi|amig[oa]|veci|vecin[oa]|buen[oa]s?|dias?|tardes|noches|como estan?|que tal|por favor|porfa(?:vor)?|necesito|necesitamos|quiero|quisiera|me|nos|puedes?|pueden|podrias?|colaboras?|ayudas?|regalas?|hacer|pedir|solicitar|enviar(?:le|me)?|envia(?:me|le)?|llevar(?:le|me)?|lleva(?:me|le)?|mandar(?:le|me)?|manda(?:me|le)?|entregar(?:le)?|recoger|es|son|que|se|lo|y|e|con|de|del|a|al|en|para|pedido|producto|domicilio|envio|un domicilio|un pedido|un envio|un servicio|servicio|hay que|tengo|va|van|le|ya|cobrar(?:le)?|vale|valor|total|direccion|telefono|tel|cel|celular|numero|barrio|gracias|urgente|hoy|ahora|la|el|su|mi)\b)+/
@@ -233,6 +248,8 @@ export function entenderPedido(mensaje: string, clientes: ClienteConocido[] = []
     const elegido = trozos.find((x) => x.cuenta) ?? trozos[0]
     if (elegido) r.producto = frase(elegido.texto)
   }
+  // Un abono mayor que el valor se entendió mal: mejor preguntarlo.
+  if (r.abono && r.valor !== undefined && r.abono.importe > r.valor) delete r.abono
   if (senas.length) r.indicaciones = [...new Set(senas)].join(', ')
   return r
 }

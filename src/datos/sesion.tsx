@@ -3,6 +3,7 @@ import { ErrorDominio } from '../dominio/motor'
 import type { Comandos, Db, TipoComando, Usuario } from '../dominio/tipos'
 import { despachar, useAlmacen, type EnCola } from './almacen'
 import { cerrarSesion, conServidor } from './servidor'
+import { Logo, Marca } from '../ui/iconos'
 
 // En la demo la sesión vive por pestaña: así se puede abrir la central en una y el móvil en otra.
 // Con servidor, la guarda Supabase y es una por navegador.
@@ -74,14 +75,14 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [avisar])
 
   const entrar = useCallback((id: string) => { sessionStorage.setItem(CLAVE, id); setUsuarioId(id) }, [])
-  const salir = useCallback(() => { if (conServidor) return void cerrarSesion(); sessionStorage.removeItem(CLAVE); setUsuarioId(null) }, [])
+  const salir = useCallback(() => { sessionStorage.removeItem(`domi-pedido:${usuarioId}`); if (conServidor) return void cerrarSesion(); sessionStorage.removeItem(CLAVE); setUsuarioId(null) }, [usuarioId])
 
   const valor = useMemo(
     () => db && { db, usuario: db.usuarios.find((u) => u.id === usuarioId) ?? null, ahora, enLinea, cola, avisos, cerrarAviso, entrar, salir, hacer, intentar },
     [db, usuarioId, ahora, enLinea, cola, avisos, cerrarAviso, entrar, salir, hacer, intentar],
   )
   if (fallo) return <p role="alert" className="p-8 text-center">{fallo}</p>
-  if (!valor) return <p role="status" className="grid h-dvh animate-brillo place-items-center text-suave">Cargando…</p>
+  if (!valor) return <div role="status" className="grid h-dvh place-content-center justify-items-center gap-4"><Logo className="size-20 animate-surge" /><Marca /><span className="sr-only">Cargando…</span></div>
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

@@ -1,154 +1,204 @@
-import { Navigation, PackageCheck, Phone, TriangleAlert } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, historialMovil, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
+import { ListChecks, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { ESTADOS_CERRADOS, historialMovil, paradas, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
 import type { Domicilio, Medio, MotivoNovedad, Prueba } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { PantallaEstado } from '../../ui/Armazon'
-import { Boton, Dialogo, Dinero, Estado, Lista, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
+import { Boton, Datos, Dinero, Estado, Lista, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
 import { useMapaServicio } from '../../ui/Ficha'
 import { MEDIOS, MOTIVOS, pesos } from '../../ui/formato'
+import { Acciones, Exito, Pantalla } from '../../ui/pantalla'
 import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
 import { useGps } from './gps'
-import { AvisoMarcha, comoLlegar } from './piezas'
+import { AvisoMarcha, VERBO, comoLlegar } from './piezas'
 
-export function DetalleServicio() {
+/** Se monta en `/domicilio/*`. */
+export const DetalleServicio = () => <Routes><Route path=":id/*" element={<Buscar />} /><Route path="*" element={<Navigate to="/servicios" replace />} /></Routes>
+
+function Buscar() {
   const { id } = useParams()
   const { db, usuario } = useCuenta()
+  const { primero } = useGps()
   const d = serviciosActivos(db, usuario.id).find((x) => x.id === id)
-  if (d) return <Contenido d={d} />
+  if (d) return <Pasos d={d} />
   // El acceso termina con el servicio: solo se confirma el cierre, sin datos del pedido.
   const cerrado = historialMovil(db, usuario.id).find((x) => x.domicilioId === id && ESTADOS_CERRADOS.includes(x.estado))
-  return cerrado
-    ? <PantallaEstado icono={PackageCheck} titulo={cerrado.estado === 'entregado' ? 'Entrega registrada' : 'Servicio terminado'} accion={<Link to="/" className={claseBoton()}>Continuar</Link>}>{cerrado.codigo} ya no está en tu lista.</PantallaEstado>
-    : <PantallaEstado icono={PackageCheck} titulo="Servicio no disponible" accion={<Link to="/" className={claseBoton()}>Ver mis servicios</Link>}>Terminó o ya no está asignado a ti.</PantallaEstado>
-}
-
-const Llamar = ({ n, a }: { n: string; a: string }) => (
-  <a href={`tel:${n.replace(/\s/g, '')}`} className="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-azul"><Phone size={16} strokeWidth={2} aria-hidden />Llamar a {a}</a>
-)
-
-function Contenido({ d }: { d: Domicilio }) {
-  const { db, hacer, cola } = useCuenta()
-  const { enMarcha } = useGps()
-  const escritorio = useEscritorio()
-  const [dialogo, setDialogo] = useState<'entregar' | 'novedad' | 'devolver' | null>(null)
-  const { marcas, rutas, movil } = useMapaServicio(d)
-  const negocio = db.usuarios.find((u) => u.id === d.emprendimientoId)!
-  const nombreNegocio = db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre
-  const enCola = cola.some((c) => !c.error && (c.comando.datos as { domicilioId?: string }).domicilioId === d.id)
-  const saldo = saldoDestinatario(db, d.id)
-  const grande = 'min-h-12 flex-1 text-base lg:min-h-11'
+  if (!cerrado) return <PantallaEstado icono={PackageX} titulo="Servicio no disponible" accion={<Link to="/servicios" className={claseBoton()}>Ver mis servicios</Link>}>Terminó o ya no está asignado a ti.</PantallaEstado>
+  const sigue = paradas(db, usuario.id, primero)[0]
   return (
-    <div className="flex h-full">
-      <div className="flex min-w-0 flex-1 flex-col bg-white lg:max-w-[28rem] lg:border-r lg:border-borde">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {!escritorio && <Mapa etiqueta="Recorrido del servicio" className="h-52" incrustado marcas={marcas} rutas={rutas} seguible={movil?.id} />}
-          <div className="grid gap-5 px-4 py-4 sm:px-5">
-            <div className="flex items-start justify-between gap-3">
-              <div><h1 className="text-2xl font-semibold">{d.codigo}</h1><Estado de={d.estado} /></div>
-              <p className="text-right"><span className="text-sm text-suave">Cobrar al destinatario</span><span className="importe block text-[1.75rem] leading-8">{pesos(saldo)}</span></p>
-            </div>
-            <Progreso estado={d.estado} corto />
-            {enCola && <Nota tono="ambar">Guardaste un cambio sin conexión. Se enviará al volver la señal.</Nota>}
-            {!enCola && d.estado === 'novedad' && <Nota tono="ambar">La central está revisando la novedad. Espera su decisión.</Nota>}
-            <Trayecto d={d} recogida={<><p className="text-sm text-suave">{nombreNegocio}</p><Llamar n={negocio.telefono} a={nombreNegocio} /></>}
-              entrega={<><p className="text-sm text-suave">{d.destinatario.nombre}{d.indicaciones && ` · ${d.indicaciones}`}</p><Llamar n={d.destinatario.telefono} a={d.destinatario.nombre} /></>} />
-            <div className="flex items-center justify-between gap-3 border-t border-borde pt-3">
-              <p className="min-w-0"><span className="block text-xs font-medium text-suave">Producto</span>{d.producto}</p>
-              <a target="_blank" rel="noreferrer" href={comoLlegar(d.estado === 'recogido' ? d.entrega : d.recogida)} className={claseBoton('secundario')}><Navigation size={18} strokeWidth={1.9} aria-hidden />Cómo llegar</a>
-            </div>
-          </div>
-        </div>
-        {!enCola && d.estado !== 'novedad' && (
-          <footer className="grid gap-2 border-t border-borde px-4 py-3 sm:px-5">
-            {enMarcha && <AvisoMarcha />}
-            <div className="flex gap-2">
-              {d.estado === 'asignado' && <Boton className={grande} disabled={enMarcha} onClick={() => hacer('recoger', { domicilioId: d.id }, 'Recogida registrada.')}>Marcar recogido</Boton>}
-              {d.estado === 'recogido' && <Boton className={grande} disabled={enMarcha} onClick={() => setDialogo('entregar')}>Registrar entrega</Boton>}
-              {d.estado === 'devolucion_en_curso' && <Boton className={grande} disabled={enMarcha} onClick={() => setDialogo('devolver')}>Confirmar devolución</Boton>}
-              {(d.estado === 'asignado' || d.estado === 'recogido') && <Boton variante="peligro" icono={TriangleAlert} className="min-h-12 lg:min-h-11" disabled={enMarcha} onClick={() => setDialogo('novedad')}>Problema</Boton>}
-            </div>
-          </footer>
-        )}
-      </div>
-      {escritorio && <Mapa etiqueta="Recorrido del servicio" className="h-full flex-1" marcas={marcas} rutas={rutas} seguible={movil?.id} />}
-      {dialogo === 'entregar' && <Entregar d={d} alCerrar={() => setDialogo(null)} />}
-      {dialogo === 'novedad' && <Novedad d={d} alCerrar={() => setDialogo(null)} />}
-      {dialogo === 'devolver' && <Devolver d={d} alCerrar={() => setDialogo(null)} />}
-    </div>
+    <Pantalla titulo={cerrado.codigo} volver="/" pie={<Acciones><Link to={sigue ? `/domicilio/${sigue.domicilio.id}` : '/'} className={claseBoton()}>{sigue ? `Seguir: ${VERBO[sigue.tipo].toLowerCase()} ${sigue.domicilio.codigo}` : 'Volver al inicio'}</Link></Acciones>}>
+      <Exito titulo={cerrado.estado === 'entregado' ? 'Entrega registrada' : 'Servicio terminado'}>{cerrado.recaudado > 0 ? `Recaudaste ${pesos(cerrado.recaudado)}.` : `${cerrado.codigo} ya no está en tu lista.`}</Exito>
+      {sigue && <div className="border-t border-borde pt-3"><p className="text-sm text-suave">Tu siguiente parada</p><p className="font-semibold">{sigue.punto.direccion}</p></div>}
+    </Pantalla>
   )
 }
 
-function Entregar({ d, alCerrar }: { d: Domicilio; alCerrar: () => void }) {
+function Pasos({ d }: { d: Domicilio }) {
+  const { cola } = useCuenta()
+  const { enMarcha } = useGps()
+  const enCola = cola.some((c) => !c.error && (c.comando.datos as { domicilioId?: string }).domicilioId === d.id)
+  // Nada se registra en marcha, ni dos veces, ni fuera del estado que corresponde.
+  const solo = (estados: Domicilio['estado'][], x: ReactNode) => (!enCola && !enMarcha && estados.includes(d.estado) ? x : <Navigate to={`/domicilio/${d.id}`} replace />)
+  return (
+    <Routes>
+      <Route index element={<Servicio d={d} enCola={enCola} />} />
+      <Route path="datos" element={<DatosServicio d={d} />} />
+      <Route path="recoger" element={solo(['asignado'], <Recoger d={d} />)} />
+      <Route path="entregar/*" element={solo(['recogido'], <Entregar d={d} />)} />
+      <Route path="novedad" element={solo(['asignado', 'recogido'], <Novedad d={d} />)} />
+      <Route path="devolver" element={solo(['devolucion_en_curso'], <Devolver d={d} />)} />
+      <Route path="*" element={<Navigate to={`/domicilio/${d.id}`} replace />} />
+    </Routes>
+  )
+}
+const Llamar = ({ n, a }: { n: string; a: string }) => <a href={`tel:${n.replace(/\s/g, '')}`} aria-label={`Llamar a ${a}`} title={`Llamar a ${a}`} className="grid size-12 shrink-0 place-items-center rounded-full bg-azul-claro text-azul active:scale-95"><Phone size={20} strokeWidth={2} aria-hidden /></a>
+function useNegocio(d: Domicilio) {
+  const { db } = useCuenta()
+  return { nombre: db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre, telefono: db.usuarios.find((u) => u.id === d.emprendimientoId)!.telefono }
+}
+
+/** Solo lo del punto al que va ahora: recoger, entregar o devolver. */
+function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
+  const { db } = useCuenta()
+  const { enMarcha } = useGps()
+  const escritorio = useEscritorio()
+  const { marcas, rutas, movil } = useMapaServicio(d)
+  const negocio = useNegocio(d)
+  const saldo = saldoDestinatario(db, d.id)
+  const entrega = d.estado === 'recogido' || (d.estado === 'novedad' && d.novedades.at(-1)?.estadoPrevio === 'recogido')
+  const punto = entrega ? d.entrega : d.recogida, persona = entrega ? { nombre: d.destinatario.nombre, telefono: d.destinatario.telefono } : negocio
+  const base = `/domicilio/${d.id}`
+  const accion = ({ asignado: ['recoger', 'Marcar recogido'], recogido: [saldo ? 'entregar/cobro' : 'entregar/prueba', 'Registrar entrega'], devolucion_en_curso: ['devolver', 'Confirmar devolución'] } as Record<string, [string, string]>)[d.estado]
+  const mapa = <Mapa etiqueta="Recorrido del servicio" className="absolute! inset-0" marcas={marcas} rutas={rutas} seguible={movil?.id} />
+  const cuerpo = (
+    <Pantalla titulo={d.codigo} volver="/servicios" ancho="medio" acciones={<Estado de={d.estado} />} pie={!enCola && accion && (
+      <div className="grid gap-2">{enMarcha && <AvisoMarcha />}<Acciones>
+        {enMarcha ? <Boton disabled>{accion[1]}</Boton> : <Link to={`${base}/${accion[0]}`} className={claseBoton()}>{accion[1]}</Link>}
+        {d.estado !== 'devolucion_en_curso' && (enMarcha ? <Boton variante="peligro" disabled icono={TriangleAlert}>Problema</Boton> : <Link to={`${base}/novedad`} className={claseBoton('peligro')}><TriangleAlert size={18} strokeWidth={1.9} aria-hidden />Problema</Link>)}
+      </Acciones></div>)}>
+      {!escritorio && <div className="relative -mx-4 -mt-3 min-h-28 grow basis-0">{mapa}</div>}
+      <Progreso estado={d.estado} corto />
+      {enCola ? <Nota tono="ambar">Guardaste un cambio sin conexión. Se enviará al volver la señal.</Nota> : d.estado === 'novedad' && <Nota tono="ambar">La central está revisando la novedad. Espera su decisión.</Nota>}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1"><p className="text-sm text-suave">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
+        <Llamar n={persona.telefono} a={persona.nombre} />
+      </div>
+      {d.estado !== 'devolucion_en_curso' && <div className="flex items-center justify-between border-y border-borde py-2"><span className="text-suave">Cobrar al destinatario</span><span className={`importe text-2xl ${saldo ? '' : 'text-verde-texto'}`}>{pesos(saldo)}</span></div>}
+      <div className="flex gap-2 *:flex-1"><a target="_blank" rel="noreferrer" href={comoLlegar(punto)} className={claseBoton('accion')}><Navigation size={18} strokeWidth={1.9} aria-hidden />Cómo llegar</a><Link to={`${base}/datos`} className={claseBoton('secundario')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />Todos los datos</Link></div>
+    </Pantalla>
+  )
+  return escritorio ? <div className="flex h-full"><div className="w-[30rem] shrink-0 border-r border-borde bg-white">{cuerpo}</div><div className="relative flex-1">{mapa}</div></div> : cuerpo
+}
+function DatosServicio({ d }: { d: Domicilio }) {
+  const negocio = useNegocio(d)
+  return (
+    <Pantalla titulo={`Datos de ${d.codigo}`} volver={`/domicilio/${d.id}`}>
+      <Trayecto d={d} recogida={<p className="text-sm text-suave">{negocio.nombre}</p>} entrega={<p className="text-sm text-suave">{d.destinatario.nombre}{d.indicaciones && ` · ${d.indicaciones}`}</p>} />
+      <Datos filas={[['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : [])]} />
+      <div className="divide-y divide-borde border-y border-borde">{[[negocio.telefono, negocio.nombre], [d.destinatario.telefono, d.destinatario.nombre]].map(([n, a]) => <div key={a} className="flex min-h-16 items-center justify-between gap-3"><p className="min-w-0"><span className="block truncate font-semibold">{a}</span><span className="text-sm text-suave">{n}</span></p><Llamar n={n} a={a} /></div>)}</div>
+    </Pantalla>
+  )
+}
+
+function Recoger({ d }: { d: Domicilio }) {
+  const { hacer } = useCuenta()
+  const navegar = useNavigate()
+  const negocio = useNegocio(d)
+  return (
+    <Pantalla titulo={`Recoger ${d.codigo}`} volver={`/domicilio/${d.id}`} encabezado="¿Ya tienes el pedido contigo?" ancho="forma" pie={<Acciones><Boton icono={PackageCheck} onClick={async () => { if (await hacer('recoger', { domicilioId: d.id }, 'Recogida registrada.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}>Confirmar recogida</Boton></Acciones>}>
+      <Datos filas={[['Negocio', negocio.nombre], ['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Para', d.destinatario.nombre], ...(d.indicaciones ? [['Indicaciones', d.indicaciones] as [string, string]] : [])]} />
+      <Nota>Revisa que esté completo y bien empacado antes de salir.</Nota>
+    </Pantalla>
+  )
+}
+
+function Entregar({ d }: { d: Domicilio }) {
   const { db, hacer } = useCuenta()
+  const navegar = useNavigate()
+  const base = `/domicilio/${d.id}`
   const saldo = saldoDestinatario(db, d.id)
   const [efectivo, setEfectivo] = useState<number | null>(saldo)
   const [transferido, setTransferido] = useState<number | null>(null)
+  const [como, setComo] = useState<'efectivo' | 'transferencia' | 'ambos'>('efectivo')
   const [medio, setMedio] = useState<Medio>('nequi')
   const [receptor, setReceptor] = useState<'central' | 'emprendimiento'>('central')
   const [referencia, setReferencia] = useState('')
   const [prueba, setPrueba] = useState<Prueba>({ tipo: 'codigo', valor: '' })
   const [nota, setNota] = useState('')
-  const total = (efectivo ?? 0) + (transferido ?? 0)
-  const falta = saldo - total
-  async function enviar(e: FormEvent) {
-    e.preventDefault()
+  const enEfectivo = como === 'transferencia' ? 0 : (efectivo ?? 0), enCuenta = como === 'efectivo' ? 0 : (transferido ?? 0)
+  const falta = saldo - enEfectivo - enCuenta
+  const elegir = (v: typeof como) => { setComo(v); setEfectivo(v === 'efectivo' ? saldo : null); setTransferido(v === 'transferencia' ? saldo : null) }
+  const revisado = saldo === 0 || (falta >= 0 && (enCuenta === 0 || !!referencia.trim()))
+  async function enviar() {
+    if (!prueba.valor || falta < 0) return
     const recaudos = [
-      ...(efectivo ? [{ medio: 'efectivo' as const, importe: efectivo, receptor: 'movil' as const, referencia: '' }] : []),
-      ...(transferido ? [{ medio, importe: transferido, receptor, referencia }] : []),
+      ...(enEfectivo ? [{ medio: 'efectivo' as const, importe: enEfectivo, receptor: 'movil' as const, referencia: '' }] : []),
+      ...(enCuenta ? [{ medio, importe: enCuenta, receptor, referencia }] : []),
     ]
-    if (await hacer('entregar', { domicilioId: d.id, recaudos, prueba, nota }, 'Entrega registrada.')) alCerrar()
+    if (await hacer('entregar', { domicilioId: d.id, recaudos, prueba, nota })) navegar(base, { replace: true })
   }
+  const de = saldo === 0 ? 1 : 3
   return (
-    <Dialogo titulo={`Entregar ${d.codigo}`} alCerrar={alCerrar}>
-      <form onSubmit={enviar} className="grid gap-4">
-        {saldo === 0 ? <Nota tono="verde">No hay que cobrar nada.</Nota> : <>
-          <div><p className="text-sm text-suave">Debes cobrar</p><p className="importe text-[1.75rem] leading-9">{pesos(saldo)}</p></div>
-          <Dinero etiqueta="Recibido en efectivo" valor={efectivo} alCambiar={setEfectivo} />
-          <Dinero etiqueta="Recibido por transferencia" valor={transferido} alCambiar={(v) => { setTransferido(v); setEfectivo(Math.max(0, saldo - (v ?? 0)) || null) }} />
-          {!!transferido && <div className="grid gap-4 border-l-2 border-azul pl-4">
-            <Lista etiqueta="Medio" valor={medio} alCambiar={setMedio} opciones={{ nequi: MEDIOS.nequi, daviplata: MEDIOS.daviplata, transferencia: MEDIOS.transferencia }} />
-            <Lista etiqueta="¿A quién le transfirió?" valor={receptor} alCambiar={setReceptor} opciones={{ central: 'A la central', emprendimiento: 'Al emprendimiento' }} />
-            <Texto etiqueta="Referencia" required valor={referencia} alCambiar={setReferencia} />
-          </div>}
+    <Routes>
+      <Route path="cobro" element={(
+        <Pantalla titulo={`Entregar ${d.codigo}`} volver={base} progreso={{ paso: 1, de }} encabezado={`Cobra ${pesos(saldo)}`} ancho="forma" alEnviar={() => navegar(`${base}/entregar/verificar`)} pie={<Acciones><Boton type="submit" disabled={falta < 0}>Continuar</Boton></Acciones>}>
+          <Opciones etiqueta="¿Cómo te pagó?" fila valor={como} alCambiar={elegir} opciones={[{ v: 'efectivo', t: 'Efectivo' }, { v: 'transferencia', t: 'Transferencia' }, { v: 'ambos', t: 'Ambos' }]} />
+          {como !== 'transferencia' && <Dinero etiqueta="Recibido en efectivo" required={como === 'ambos'} valor={efectivo} alCambiar={(v) => { setEfectivo(v); if (como === 'ambos') setTransferido(Math.max(0, saldo - (v ?? 0)) || null) }} />}
+          {como !== 'efectivo' && <>
+            <Dinero etiqueta="Recibido por transferencia" required valor={transferido} alCambiar={setTransferido} />
+            <div className="grid grid-cols-2 gap-3">
+              <Lista etiqueta="Medio" valor={medio} alCambiar={setMedio} opciones={{ nequi: MEDIOS.nequi, daviplata: MEDIOS.daviplata, transferencia: MEDIOS.transferencia }} />
+              <Lista etiqueta="¿A quién?" valor={receptor} alCambiar={setReceptor} opciones={{ central: 'A la central', emprendimiento: 'Al negocio' }} />
+            </div>
+            <Texto etiqueta="Referencia" required autoComplete="off" valor={referencia} alCambiar={setReferencia} />
+          </>}
           {falta < 0 && <Nota tono="rojo">Te pasaste por {pesos(-falta)}. Corrige los valores.</Nota>}
+        </Pantalla>
+      )} />
+      <Route path="verificar" element={(
+        <Pantalla titulo={`Entregar ${d.codigo}`} volver={`${base}/entregar/cobro`} progreso={{ paso: 2, de }} encabezado={falta ? 'El dinero no está completo' : 'El dinero está completo'} ancho="forma" alEnviar={() => navegar(`${base}/entregar/prueba`)} pie={<Acciones><Boton type="submit">{falta ? 'Continuar con faltante' : 'Continuar'}</Boton></Acciones>}>
+          <dl className="divide-y divide-borde border-y border-borde">
+            {([['Debías cobrar', saldo], ['En efectivo', enEfectivo], ['Por transferencia', enCuenta], ['Diferencia', -falta]] as [string, number][]).map(([t, v], i) => <div key={t} className="flex min-h-13 items-center justify-between"><dt className={i === 3 ? 'font-semibold' : 'text-suave'}>{t}</dt><dd className={`importe ${i === 0 || i === 3 ? 'text-xl' : 'text-base'} ${i === 3 && falta ? 'text-ambar-texto' : ''}`}>{pesos(v)}</dd></div>)}
+          </dl>
           {falta > 0 && <><Nota tono="ambar">Faltan {pesos(falta)}. La central lo revisará.</Nota><Texto etiqueta="¿Por qué falta dinero?" required valor={nota} alCambiar={setNota} /></>}
-        </>}
-        <CapturaPrueba tipos={['codigo', 'foto', 'firma']} valor={prueba} alCambiar={setPrueba} />
-        <Boton type="submit" className="min-h-12 text-base lg:min-h-11" disabled={falta < 0 || !prueba.valor}>Confirmar entrega</Boton>
-      </form>
-    </Dialogo>
+        </Pantalla>
+      )} />
+      <Route path="prueba" element={!revisado || (falta > 0 && saldo > 0 && !nota.trim()) ? <Navigate to={`${base}/entregar/cobro`} replace /> : (
+        <Pantalla titulo={`Entregar ${d.codigo}`} volver={saldo ? `${base}/entregar/verificar` : base} progreso={{ paso: de, de }} encabezado="¿Quién lo recibió?" ancho="forma" alEnviar={enviar} pie={<Acciones><Boton type="submit" disabled={!prueba.valor || (prueba.tipo === 'codigo' && prueba.valor.length < 4)}>Confirmar entrega</Boton></Acciones>}>
+          {saldo === 0 && <Nota tono="verde">No hay que cobrar nada.</Nota>}
+          <CapturaPrueba tipos={['codigo', 'foto', 'firma']} valor={prueba} alCambiar={setPrueba} />
+        </Pantalla>
+      )} />
+      <Route path="*" element={<Navigate to={`${base}/entregar/${saldo ? 'cobro' : 'prueba'}`} replace />} />
+    </Routes>
   )
 }
 
-function Novedad({ d, alCerrar }: { d: Domicilio; alCerrar: () => void }) {
+function Novedad({ d }: { d: Domicilio }) {
   const { hacer } = useCuenta()
+  const navegar = useNavigate()
   const [motivo, setMotivo] = useState<MotivoNovedad>('cliente_ausente')
   const [detalle, setDetalle] = useState('')
   return (
-    <Dialogo titulo={`Problema con ${d.codigo}`} alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (await hacer('reportarNovedad', { domicilioId: d.id, motivo, detalle }, 'La central recibió la novedad.')) alCerrar() }}>
-        <Opciones etiqueta="¿Qué pasó?" valor={motivo} alCambiar={setMotivo} opciones={(Object.keys(MOTIVOS) as MotivoNovedad[]).map((v) => ({ v, t: MOTIVOS[v] }))} />
-        <Texto etiqueta="Detalle" required valor={detalle} alCambiar={setDetalle} />
-        <Boton type="submit">Avisar a la central</Boton>
-      </form>
-    </Dialogo>
+    <Pantalla titulo={`Problema con ${d.codigo}`} volver={`/domicilio/${d.id}`} encabezado="¿Qué pasó?" ancho="forma" alEnviar={async () => { if (await hacer('reportarNovedad', { domicilioId: d.id, motivo, detalle }, 'La central recibió la novedad.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}
+      pie={<Acciones><Boton type="submit" disabled={!detalle.trim()}>Avisar a la central</Boton></Acciones>}>
+      <Opciones etiqueta="Motivo" valor={motivo} alCambiar={setMotivo} opciones={(Object.keys(MOTIVOS) as MotivoNovedad[]).map((v) => ({ v, t: MOTIVOS[v] }))} />
+      <Texto etiqueta="Detalle" required placeholder="Llamé dos veces y no contesta" valor={detalle} alCambiar={setDetalle} />
+    </Pantalla>
   )
 }
-
-function Devolver({ d, alCerrar }: { d: Domicilio; alCerrar: () => void }) {
+function Devolver({ d }: { d: Domicilio }) {
   const { hacer } = useCuenta()
+  const navegar = useNavigate()
   const [prueba, setPrueba] = useState<Prueba>({ tipo: 'firma', valor: '' })
   return (
-    <Dialogo titulo={`Devolver ${d.codigo}`} alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (await hacer('confirmarDevolucion', { domicilioId: d.id, prueba }, 'Devolución registrada.')) alCerrar() }}>
-        <p>Entrega el producto en {d.recogida.direccion} y registra quién lo recibe.</p>
-        <CapturaPrueba tipos={['firma', 'foto']} valor={prueba} alCambiar={setPrueba} />
-        <Boton type="submit" disabled={!prueba.valor}>Confirmar devolución</Boton>
-      </form>
-    </Dialogo>
+    <Pantalla titulo={`Devolver ${d.codigo}`} volver={`/domicilio/${d.id}`} ancho="forma" alEnviar={async () => { if (prueba.valor && (await hacer('confirmarDevolucion', { domicilioId: d.id, prueba }))) navegar(`/domicilio/${d.id}`, { replace: true }) }}
+      pie={<Acciones><Boton type="submit" disabled={!prueba.valor}>Confirmar devolución</Boton></Acciones>}>
+      <p>Entrega el producto en <b className="font-semibold">{d.recogida.direccion}</b> y registra quién lo recibe.</p>
+      <CapturaPrueba tipos={['firma', 'foto']} valor={prueba} alCambiar={setPrueba} />
+    </Pantalla>
   )
 }

@@ -1,56 +1,65 @@
-import { FileSpreadsheet, HandCoins } from 'lucide-react'
+import { FileSpreadsheet, HandCoins, History, ListPlus } from 'lucide-react'
 import { useState } from 'react'
-import { historialMovil, saldoContraparte } from '../../dominio/consultas'
+import { Link, useNavigate } from 'react-router-dom'
+import { historialMovil, movimientosPendientes, saldoContraparte } from '../../dominio/consultas'
 import type { Medio } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
-import { Boton, Dialogo, Dinero, Estado, Insignia, Lista, Pagina, Superficie, Texto, Vacio } from '../../ui/base'
+import { Boton, Dinero, Estado, Insignia, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
 import { Liquidaciones, Movimientos, Saldo } from '../../ui/Cuentas'
 import { descargarExcel } from '../../ui/excel'
 import { ESTADOS, MEDIOS, fechaHora, pesos } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
+import { Filtrar } from '../../ui/ListaDomicilios'
+import { Acciones, Fila, Paginas, Pantalla, Secciones } from '../../ui/pantalla'
 
 export function CuentaMovil() {
   const { db, usuario } = useCuenta()
-  const [entrega, setEntrega] = useState(false)
+  const escritorio = useEscritorio()
   const saldo = saldoContraparte(db, 'movil', usuario.id)
   const historial = historialMovil(db, usuario.id)
-  const entregas = db.entregas.filter((e) => e.movilId === usuario.id && e.estado !== 'verificado')
+  const entregas = db.entregas.filter((e) => e.movilId === usuario.id)
+  const mias = db.liquidaciones.filter((l) => l.contraparteId === usuario.id)
+  const informar = <Link to="/entregar-dinero" className={claseBoton()}><HandCoins size={18} aria-hidden />Entregar dinero</Link>
   return (
-    <Pagina estrecha titulo="Cuentas">
-      <div className="grid items-start gap-3 lg:grid-cols-2 lg:gap-5">
-        <Superficie>
-          <div className="flex flex-wrap items-end justify-between gap-3"><Saldo saldo={saldo} /><Boton icono={HandCoins} onClick={() => setEntrega(true)}>Informar entrega de dinero</Boton></div>
-          <div className="mt-3 divide-y divide-borde border-t border-borde">
-            {entregas.map((e) => <p key={e.id} className="flex items-center justify-between gap-2 py-2.5"><span>Entregaste {pesos(e.importe)} · {MEDIOS[e.medio]}</span><Insignia tono={e.estado === 'informado' ? 'ambar' : 'rojo'}>{e.estado === 'informado' ? 'Por verificar' : 'Rechazada'}</Insignia></p>)}
-            <Movimientos db={db} tipo="movil" id={usuario.id} />
-          </div>
-        </Superficie>
-        <div className="grid gap-3 lg:gap-5">
-          <Superficie titulo="Liquidaciones"><Liquidaciones lista={db.liquidaciones.filter((l) => l.contraparteId === usuario.id)} /></Superficie>
-          <Superficie titulo="Servicios terminados" accion={historial.length > 0 && <Boton variante="texto" icono={FileSpreadsheet} className="-mr-2" onClick={() => descargarExcel('mis servicios', ['Código', 'Estado', 'Zona', 'Terminado', 'Recaudado COP'], historial.map((h) => [h.codigo, ESTADOS[h.estado], h.zona, fechaHora(h.cerrada), h.recaudado]))}>Excel</Boton>}>
-            {!historial.length && <Vacio icono={ICONO.domicilios}>Aún no terminas servicios.</Vacio>}
-            <ul className="divide-y divide-borde">{historial.map((h) => <li key={h.id} className="flex items-center justify-between gap-3 py-2.5"><span className="min-w-0"><span className="font-semibold">{h.codigo}</span> · {h.zona}<span className="block text-sm text-suave">{fechaHora(h.cerrada)} · recaudo {pesos(h.recaudado)}</span></span><Estado de={h.estado} /></li>)}</ul>
-          </Superficie>
-        </div>
-      </div>
-      {entrega && <EntregarDinero saldo={saldo} alCerrar={() => setEntrega(false)} />}
-    </Pagina>
+    <Secciones titulo="Mis cuentas" base="/cuenta" acciones={escritorio && informar} resumen={<div className="flex items-end justify-between gap-3 pb-1"><Saldo saldo={saldo} />{informar}</div>} partes={[
+      { ruta: 'movimientos', texto: 'Movimientos', icono: ListPlus, detalle: `${movimientosPendientes(db, 'movil', usuario.id).length} por liquidar`, elemento: <><Saldo saldo={saldo} /><Movimientos db={db} tipo="movil" id={usuario.id} /></> },
+      { ruta: 'entregas', texto: 'Dinero entregado', icono: HandCoins, detalle: `${entregas.filter((e) => e.estado === 'informado').length} por verificar`, elemento: (
+        <Paginas items={[...entregas].reverse()} etiqueta="Entregas de dinero" icono={HandCoins} vacio="Aún no informas entregas de dinero." llave={(e) => e.id}>
+          {(e) => <Fila icono={HandCoins} titulo={pesos(e.importe)} detalle={`${MEDIOS[e.medio]} · ${fechaHora(e.fecha)}`} despues={<Insignia tono={{ informado: 'ambar', verificado: 'verde', rechazado: 'rojo' }[e.estado] as 'ambar'}>{{ informado: 'Por verificar', verificado: 'Verificada', rechazado: 'Rechazada' }[e.estado]}</Insignia>} />}
+        </Paginas>) },
+      { ruta: 'historial', texto: 'Historial', icono: History, detalle: historial.length === 1 ? '1 servicio' : `${historial.length} servicios`, elemento: <Historial /> },
+      { ruta: 'liquidaciones', texto: 'Liquidaciones', icono: ICONO.liquidaciones, detalle: mias.length ? `${mias.length} ${mias.length === 1 ? 'comprobante' : 'comprobantes'}` : 'Aún no hay', elemento: <Liquidaciones lista={mias} /> },
+    ]} />
   )
 }
-
-function EntregarDinero({ saldo, alCerrar }: { saldo: number; alCerrar: () => void }) {
-  const { hacer } = useCuenta()
+function Historial() {
+  const { db, usuario } = useCuenta()
+  const [ver, setVer] = useState('')
+  const todo = historialMovil(db, usuario.id)
+  const lista = todo.filter((h) => !ver || h.estado === ver)
+  return (
+    <>
+      <div className="flex justify-between gap-2"><Filtrar etiqueta="Resultado" className="w-40" valor={ver} alCambiar={setVer} opciones={{ '': 'Todos', entregado: 'Entregados', devuelto: 'Devueltos', cancelado: 'Cancelados' }} />
+        <Boton variante="secundario" icono={FileSpreadsheet} disabled={!lista.length} onClick={() => descargarExcel('mis servicios', ['Código', 'Estado', 'Zona', 'Terminado', 'Recaudado COP'], lista.map((h) => [h.codigo, ESTADOS[h.estado], h.zona, fechaHora(h.cerrada), h.recaudado]))}>Excel</Boton></div>
+      <Paginas items={lista} clave={ver} etiqueta="Historial" icono={History} vacio="Aún no hay servicios aquí." llave={(h) => h.id}>
+        {(h) => <Fila titulo={<span className="flex items-center gap-2">{h.codigo}<Estado de={h.estado} /></span>} detalle={`${h.zona} · ${fechaHora(h.cerrada)}`} despues={<span className="font-semibold tabular-nums">{pesos(h.recaudado)}</span>} />}
+      </Paginas>
+    </>
+  )
+}
+export function EntregarDinero() {
+  const { db, usuario, hacer } = useCuenta()
+  const navegar = useNavigate()
+  const saldo = saldoContraparte(db, 'movil', usuario.id)
   const [importe, setImporte] = useState<number | null>(saldo > 0 ? saldo : null)
   const [medio, setMedio] = useState<Medio>('efectivo')
   const [referencia, setReferencia] = useState('')
   return (
-    <Dialogo titulo="Informar entrega de dinero" alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (importe && (await hacer('informarEntregaDinero', { importe, medio, referencia }, 'Caja verificará la entrega.'))) alCerrar() }}>
-        <Dinero etiqueta="Valor" required valor={importe} alCambiar={setImporte} />
-        <Lista etiqueta="Medio" valor={medio} alCambiar={setMedio} opciones={MEDIOS} />
-        {medio !== 'efectivo' && <Texto etiqueta="Referencia" required valor={referencia} alCambiar={setReferencia} />}
-        <Boton type="submit" disabled={!importe}>Informar a caja</Boton>
-      </form>
-    </Dialogo>
+    <Pantalla titulo="Entregar dinero" volver="/cuenta" encabezado="¿Cuánto entregas a la central?" ancho="forma" alEnviar={async () => { if (importe && (await hacer('informarEntregaDinero', { importe, medio, referencia }, 'Caja verificará la entrega.'))) navegar('/cuenta/entregas', { replace: true }) }}
+      pie={<Acciones><Boton type="submit" disabled={!importe}>Informar a caja</Boton></Acciones>}>
+      <Dinero etiqueta="Valor" required valor={importe} alCambiar={setImporte} ayuda={saldo > 0 ? `Debes ${pesos(saldo)}.` : 'No debes dinero ahora.'} />
+      <Opciones etiqueta="Medio" columnas valor={medio} alCambiar={setMedio} opciones={(Object.keys(MEDIOS) as Medio[]).map((v) => ({ v, t: MEDIOS[v] }))} />
+      {medio !== 'efectivo' && <Texto etiqueta="Referencia" required valor={referencia} alCambiar={setReferencia} />}
+    </Pantalla>
   )
 }

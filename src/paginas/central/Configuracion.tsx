@@ -1,60 +1,56 @@
-import { Plus } from 'lucide-react'
-import { useState } from 'react'
-import type { Subrol, Zona } from '../../dominio/tipos'
+import { Building2, MapPinned, Plus, Users } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import type { Zona } from '../../dominio/tipos'
 import { conServidor } from '../../datos/servidor'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
-import { Boton, Casilla, Dialogo, Dinero, Insignia, Lista, Pagina, Superficie, Texto } from '../../ui/base'
-import { Contrasenas, NuevaCuentaCentral } from '../../ui/Acceso'
-import { SUBROLES, pesos } from '../../ui/formato'
+import { Boton, Casilla, Dialogo, Dinero, FormPasos, Insignia, Texto } from '../../ui/base'
+import { Usuarios } from '../../ui/Acceso'
+import { pesos } from '../../ui/formato'
+import { ICONO } from '../../ui/iconos'
+import { Fila, Paginas, Secciones } from '../../ui/pantalla'
 
-export function Configuracion() {
-  const { db, usuario, hacer } = useCuenta()
+export function Configuracion({ volver }: { volver?: string }) {
+  const { db } = useCuenta()
+  return (
+    <Secciones titulo="Configuración" base="/configuracion" volver={volver} partes={[
+      { ruta: 'empresa', texto: 'Empresa', icono: Building2, detalle: 'Horario, límites y vigencias', ancho: 'forma', elemento: <Empresa /> },
+      { ruta: 'tarifas', texto: 'Zonas y tarifas', icono: MapPinned, detalle: `${db.zonas.filter((z) => z.activa).length} zonas con cobertura`, elemento: <Zonas /> },
+      { ruta: 'usuarios', texto: conServidor ? 'Usuarios y contraseñas' : 'Permisos del equipo', icono: Users, detalle: conServidor ? 'Todas las cuentas y sus permisos' : 'Qué puede hacer cada persona', elemento: <Usuarios /> },
+    ]} />
+  )
+}
+
+function Empresa() {
+  const { db, hacer } = useCuenta()
   const [c, setC] = useState(db.configuracion)
-  const [zona, setZona] = useState<Zona | 'nueva' | null>(null)
-  const [persona, setPersona] = useState(false)
   const numero = (k: 'limitePorMovil' | 'vigenciaCotizacionMin' | 'vigenciaEnlaceHoras') => ({ type: 'number', min: 1, required: true, valor: String(c[k] || ''), alCambiar: (v: string) => setC({ ...c, [k]: Number(v) }) })
   return (
-    <Pagina titulo="Configuración" detalle="Valores de ejemplo: la empresa debe confirmar los definitivos.">
-      <div className="grid items-start gap-3 lg:grid-cols-2 lg:gap-5 xl:grid-cols-[1fr_1.4fr_1fr]">
-        <Superficie titulo="Operación">
-          <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void hacer('guardarConfiguracion', c, 'Configuración guardada.') }}>
-            <Texto etiqueta="Servicios simultáneos por móvil" {...numero('limitePorMovil')} />
-            <Texto etiqueta="Vigencia de la cotización (minutos)" {...numero('vigenciaCotizacionMin')} />
-            <Texto etiqueta="Vigencia del enlace público (horas)" {...numero('vigenciaEnlaceHoras')} />
-            <div className="grid grid-cols-2 gap-3">
-              <Texto etiqueta="Abre" type="time" required valor={c.abre} alCambiar={(abre) => setC({ ...c, abre })} />
-              <Texto etiqueta="Cierra" type="time" required valor={c.cierra} alCambiar={(cierra) => setC({ ...c, cierra })} />
-            </div>
-            <Boton type="submit">Guardar</Boton>
-          </form>
-        </Superficie>
-        <Superficie titulo="Zonas y tarifas sugeridas" accion={<Boton variante="texto" icono={Plus} className="-mr-2" onClick={() => setZona('nueva')}>Agregar zona</Boton>}>
-          <Mapa className="h-72 rounded-md" incrustado etiqueta="Zonas de cobertura" circulos={db.zonas.filter((z) => z.activa)} />
-          <ul className="mt-2 divide-y divide-borde">
-            {db.zonas.map((z) => (
-              <li key={z.id} className="flex items-center justify-between gap-3 py-2">
-                <span><span className="font-semibold">{z.nombre}</span> <span className="text-sm text-suave tabular-nums">{pesos(z.tarifa)} · {z.radioKm} km</span> {!z.activa && <Insignia>Inactiva</Insignia>}</span>
-                <Boton variante="secundario" onClick={() => setZona(z)} aria-label={`Editar ${z.nombre}`}>Editar</Boton>
-              </li>
-            ))}
-          </ul>
-        </Superficie>
-        <div className="grid gap-3 lg:gap-5">
-        {conServidor && <Contrasenas />}
-        <Superficie titulo="Permisos del equipo" accion={conServidor && <Boton variante="texto" icono={Plus} className="-mr-2" onClick={() => setPersona(true)}>Agregar persona</Boton>}>
-          <div className="grid gap-4">
-            {db.usuarios.filter((u) => u.rol === 'central').map((u) => (
-              <div key={u.id}><Lista etiqueta={u.usuario ? `${u.nombre} (${u.usuario})` : u.nombre} valor={u.subrol!} disabled={u.id === usuario.id} ayuda={u.id === usuario.id ? 'No puedes cambiar tus propios permisos.' : undefined}
-                alCambiar={(subrol: Subrol) => void hacer('cambiarSubrol', { usuarioId: u.id, subrol }, 'Permisos actualizados.')} opciones={SUBROLES} /></div>
-            ))}
-          </div>
-        </Superficie>
-        </div>
+    <form className="flex grow flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void hacer('guardarConfiguracion', c, 'Configuración guardada.') }}>
+      <div className="grid grid-cols-2 gap-3">
+        <Texto etiqueta="Abre" type="time" required valor={c.abre} alCambiar={(abre) => setC({ ...c, abre })} />
+        <Texto etiqueta="Cierra" type="time" required valor={c.cierra} alCambiar={(cierra) => setC({ ...c, cierra })} />
       </div>
-      {persona && <NuevaCuentaCentral alCerrar={() => setPersona(false)} />}
+      <Texto etiqueta="Servicios a la vez por móvil" {...numero('limitePorMovil')} />
+      <Texto etiqueta="Vigencia de la cotización (minutos)" {...numero('vigenciaCotizacionMin')} />
+      <Texto etiqueta="Vigencia del enlace del cliente (horas)" {...numero('vigenciaEnlaceHoras')} />
+      <p className="text-sm text-suave">Son valores de ejemplo: la empresa debe confirmar los definitivos.</p>
+      <Boton type="submit" className="mt-auto min-h-12 lg:mt-2 lg:min-h-11">Guardar</Boton>
+    </form>
+  )
+}
+function Zonas() {
+  const { db } = useCuenta()
+  const [zona, setZona] = useState<Zona | 'nueva' | null>(null)
+  return (
+    <>
+      <div className="relative -mx-4 -mt-3 h-[30%] min-h-36 lg:mx-0 lg:mt-0 lg:h-80"><Mapa className="absolute! inset-0 lg:rounded-md" sinControles etiqueta="Zonas de cobertura" circulos={db.zonas.filter((z) => z.activa)} /></div>
+      <Paginas items={db.zonas} alto={3.75} etiqueta="Zonas" icono={ICONO.ubicacion} vacio="Agrega la primera zona." llave={(z) => z.id}>
+        {(z) => <Fila alTocar={() => setZona(z)} etiqueta={`Editar ${z.nombre}`} titulo={z.nombre} detalle={`${z.radioKm} km de radio`} despues={<span className="flex items-center gap-2">{!z.activa && <Insignia>Inactiva</Insignia>}<span className="font-semibold tabular-nums">{pesos(z.tarifa)}</span></span>} />}
+      </Paginas>
+      <Boton variante="accion" icono={Plus} className="lg:self-start" onClick={() => setZona('nueva')}>Agregar zona</Boton>
       {zona && <FormZona z={zona === 'nueva' ? null : zona} alCerrar={() => setZona(null)} />}
-    </Pagina>
+    </>
   )
 }
 
@@ -67,17 +63,18 @@ function FormZona({ z, alCerrar }: { z: Zona | null; alCerrar: () => void }) {
   const [activa, setActiva] = useState(z?.activa ?? true)
   return (
     <Dialogo titulo={z ? `Editar ${z.nombre}` : 'Agregar zona'} alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (centro && tarifa !== null && (await hacer('guardarZona', { zonaId: z?.id ?? null, zona: { nombre, tarifa, radioKm: Number(radio), activa, ...centro } }, 'Zona guardada.'))) alCerrar() }}>
-        <Texto etiqueta="Nombre" required valor={nombre} alCambiar={setNombre} />
-        <div className="grid grid-cols-2 gap-3">
-          <Dinero etiqueta="Tarifa sugerida" required valor={tarifa} alCambiar={setTarifa} />
-          <Texto etiqueta="Radio (km)" type="number" min={0.1} max={50} step="0.1" required valor={radio} alCambiar={setRadio} />
-        </div>
-        <div><p className="mb-1.5 text-sm font-medium">Toca el mapa para mover el centro</p>
-          <Mapa className="h-64 rounded-md ring-1 ring-borde" incrustado etiqueta="Centro de la zona" circulos={centro ? [{ ...centro, radioKm: Number(radio) || 0.1 }] : []} alTocar={setCentro} /></div>
-        <Casilla etiqueta="Zona con cobertura" valor={activa} alCambiar={setActiva} />
-        <Boton type="submit" disabled={!centro || tarifa === null}>Guardar zona</Boton>
-      </form>
+      <FormPasos enviar="Guardar zona" impedido={!centro || tarifa === null} alEnviar={async () => { if (centro && tarifa !== null && (await hacer('guardarZona', { zonaId: z?.id ?? null, zona: { nombre, tarifa, radioKm: Number(radio), activa, ...centro } }, 'Zona guardada.'))) alCerrar() }} pasos={[
+        <Fragment key="1">
+          <Texto etiqueta="Nombre" required valor={nombre} alCambiar={setNombre} />
+          <div className="grid grid-cols-2 gap-3">
+            <Dinero etiqueta="Tarifa sugerida" required valor={tarifa} alCambiar={setTarifa} />
+            <Texto etiqueta="Radio (km)" type="number" min={0.1} max={50} step="0.1" required valor={radio} alCambiar={setRadio} />
+          </div>
+          <Casilla etiqueta="Zona con cobertura" valor={activa} alCambiar={setActiva} />
+        </Fragment>,
+        <div key="2"><p className="mb-1.5 text-sm font-medium">Toca el mapa para mover el centro</p>
+          <Mapa className="h-72 rounded-md ring-1 ring-borde lg:h-64" incrustado etiqueta="Centro de la zona" circulos={centro ? [{ ...centro, radioKm: Number(radio) || 0.1 }] : []} alTocar={setCentro} /></div>,
+      ]} />
     </Dialogo>
   )
 }

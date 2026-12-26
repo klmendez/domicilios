@@ -1,7 +1,6 @@
-// Todo lo que se puede saber y hacer con un domicilio. Vive en el panel de la mesa de
-// operaciones, en la hoja del celular y en su página propia.
-import { Check, Copy, ExternalLink, Link2Off, Star, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+// Todo lo que se puede saber y hacer con un domicilio: panel en computador, pantallas en el celular.
+import { Check, Copy, ExternalLink, Link2, Link2Off, Phone, ShieldCheck, Star, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ESTADOS_CERRADOS, asignacionVigente, cotizacionActual, estadoMovil, nombreEmprendimiento, nombreMovil, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
@@ -12,9 +11,10 @@ import { useCuenta } from '../datos/sesion'
 import { marcaPunto, useRutasServicios } from '../mapa/servicios'
 import { marcaMovil, type Marca } from '../mapa/tipos'
 import { DialogoAccion, accionPendiente, type Accion } from './acciones'
-import { Boton, BotonIcono, Desplegable, Estado, EstadoDeMovil, Insignia, Nota, Opciones, Telefono, Texto, claseBoton } from './base'
+import { Boton, BotonIcono, Datos, Estado, EstadoDeMovil, Insignia, Nota, Opciones, Telefono, Texto, claseBoton } from './base'
 import { MEDIOS, MOTIVOS, PAGADORES, RECEPTORES, fechaHora, hace, pesos } from './formato'
 import { ICONO } from './iconos'
+import { Paginas } from './pantalla'
 import { Progreso, Trayecto } from './Trayecto'
 
 const CONCEPTOS = { producto: 'Producto', domicilio: 'Domicilio', devolucion: 'Devolución', cancelacion: 'Cancelación', comision: 'Comisión', mensualidad: 'Mensualidad' }
@@ -30,89 +30,129 @@ export function useMapaServicio(d: Domicilio | undefined, alternativas = true) {
   return { marcas, rutas, movil, recorrido: d && recorridos[d.id] }
 }
 
-export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domicilio; accionInicial?: Accion | null; alCerrar?: () => void; pagina?: boolean }) {
-  const { db, usuario, ahora } = useCuenta()
-  const [accion, setAccion] = useState<Accion | null>(accionInicial)
-  const { movil, recorrido } = useMapaServicio(d)
-  const esCentral = usuario.rol === 'central'
-  const despacho = tienePermiso(usuario, 'despacho')
-  const caja = tienePermiso(usuario, 'caja')
+export interface SeccionFicha { id: string; texto: string; icono: LucideIcon; resumen?: string; elemento: ReactNode }
+/** Todo lo que se puede consultar de un domicilio, en partes: pantallas en el celular y pestañas en computador. */
+export function useSecciones(d: Domicilio): SeccionFicha[] {
+  const { db, usuario } = useCuenta()
   const cerrado = ESTADOS_CERRADOS.includes(d.estado)
-  const ultima = db.asignaciones.filter((a) => a.domicilioId === d.id).at(-1)
-  const contacto = movil && db.usuarios.find((u) => u.id === movil.id)
-  const saldo = saldoDestinatario(db, d.id)
+  const editable = usuario.rol !== 'central' || tienePermiso(usuario, 'despacho')
+  const prueba = d.prueba ?? d.devolucion?.prueba
+  const eventos = db.eventos.filter((x) => x.domicilioId === d.id)
+  const r: (SeccionFicha | false | undefined)[] = [
+    { id: 'datos', texto: 'Datos', icono: ICONO.ubicacion, resumen: d.producto, elemento: <DatosDomicilio d={d} /> },
+    { id: 'cobro', texto: 'Cobro', icono: ICONO.recaudos, resumen: `Por cobrar ${pesos(saldoDestinatario(db, d.id))}`, elemento: <Cobro d={d} saldo={saldoDestinatario(db, d.id)} /> },
+    { id: 'historial', texto: 'Historial', icono: ICONO.auditoria, resumen: eventos.at(-1)?.titulo, elemento: <Historial d={d} /> },
+    !!d.seguimiento && { id: 'enlace', texto: 'Enlace', icono: Link2, resumen: 'Para que el cliente siga su pedido', elemento: <Enlace d={d} cerrado={cerrado} editable={editable} /> },
+    !!prueba && { id: 'prueba', texto: 'Prueba', icono: ShieldCheck, resumen: { codigo: 'Código verificado', foto: 'Foto de la entrega', firma: 'Firma de quien recibió' }[prueba.tipo], elemento: <VerPrueba prueba={prueba} domicilioId={d.id} /> },
+    d.estado === 'entregado' && (usuario.rol === 'emprendimiento' || !!d.valoracion) && { id: 'calificar', texto: d.valoracion ? 'Calificación' : 'Calificar', icono: Star, resumen: d.valoracion ? `${d.valoracion.estrellas} de 5` : '¿Cómo estuvo el servicio?', elemento: <Calificacion d={d} /> },
+  ]
+  return r.filter((x): x is SeccionFicha => !!x)
+}
+/** Lo que se puede hacer con el domicilio, según quién mira. La primera es la que se espera. */
+export function useAccionesDomicilio(d: Domicilio): { accion: Accion; texto: string; clase: 'principal' | 'otra' | 'peligro' }[] {
+  const { db, usuario } = useCuenta()
+  const esCentral = usuario.rol === 'central'
+  const despacho = tienePermiso(usuario, 'despacho'), caja = tienePermiso(usuario, 'caja')
+  const cerrado = ESTADOS_CERRADOS.includes(d.estado)
   const principal = !esCentral || despacho ? accionPendiente(d, esCentral ? 'central' : 'emprendimiento', db.ofertas.filter((o) => o.domicilioId === d.id).length) : null
   const puedeCancelar = ['solicitado', 'cotizado', 'aceptado', 'rechazado', ...(esCentral ? ['asignado'] : [])].includes(d.estado) && (!esCentral || despacho)
   const puedeAbonar = !cerrado && d.valorProducto > 0 && (!esCentral || despacho || caja)
-  const eventos = db.eventos.filter((x) => x.domicilioId === d.id)
-  const novedad = d.novedades.at(-1)
-  const prueba = d.prueba ?? d.devolucion?.prueba
+  return [
+    ...(principal ? [{ ...principal, clase: 'principal' as const }] : []),
+    ...(despacho && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
+    ...(despacho && ['asignado', 'recogido', 'devolucion_en_curso'].includes(d.estado) ? [{ accion: 'asignar' as const, texto: 'Reasignar', clase: 'otra' as const }] : []),
+    ...(puedeAbonar || (d.estado === 'entregado' && caja && saldoDestinatario(db, d.id) > 0) ? [{ accion: 'pago' as const, texto: d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono', clase: 'otra' as const }] : []),
+    ...(puedeCancelar ? [{ accion: 'cancelar' as const, texto: 'Cancelar', clase: 'peligro' as const }] : []),
+  ]
+}
+/** Avisos del estado: problema, cancelación o diferencia de dinero. */
+export function NotaEstado({ d }: { d: Domicilio }) {
+  const { db } = useCuenta()
+  const saldo = saldoDestinatario(db, d.id), novedad = d.novedades.at(-1)
+  if (d.estado === 'novedad' && novedad) return <Nota tono="rojo" icono={ICONO.novedades}><b className="font-semibold">{MOTIVOS[novedad.motivo]}.</b> {novedad.detalle}</Nota>
+  if (d.estado === 'cancelado') return <Nota tono="gris">La solicitud se canceló. {db.eventos.filter((x) => x.domicilioId === d.id).at(-1)?.detalle}</Nota>
+  if (d.estado === 'entregado') return saldo > 0
+    ? <Nota tono="ambar" icono={ICONO.novedades}>Entregado con una diferencia: faltan <b className="font-semibold">{pesos(saldo)}</b> por recaudar.</Nota>
+    : <Nota tono="verde" icono={Check}>Entregado y cobrado por completo.</Nota>
+  return null
+}
+export function LineaMovil({ d }: { d: Domicilio }) {
+  const { db, ahora } = useCuenta()
+  const { movil } = useMapaServicio(d)
+  const contacto = movil && db.usuarios.find((u) => u.id === movil.id)
+  const ultima = db.asignaciones.filter((a) => a.domicilioId === d.id).at(-1)
+  return (
+    <div className="flex min-h-14 items-center gap-3">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-azul-claro text-azul"><ICONO.moviles size={20} strokeWidth={1.8} /></span>
+      {movil && contacto ? <>
+        <div className="min-w-0 flex-1"><p className="flex items-center gap-2 font-semibold"><span className="truncate">{nombreMovil(db, movil.id)}</span><EstadoDeMovil de={estadoMovil(db, movil, ahora)} activos={1} /></p>
+          <p className={`truncate text-sm ${movil.ubicacion && !ubicacionVigente(movil.ubicacion, ahora) ? 'font-medium text-ambar-texto' : 'text-suave'}`}>{movil.ubicacion ? `Ubicación ${hace(movil.ubicacion.capturada, ahora)}${movil.ubicacion.simulada ? ' (simulada)' : ''} · ±${Math.round(movil.ubicacion.precision)} m` : 'Sin ubicación'}</p></div>
+        <a href={`tel:${contacto.telefono.replace(/\s/g, '')}`} aria-label={`Llamar a ${nombreMovil(db, movil.id)}`} className="grid size-11 shrink-0 place-items-center rounded-full bg-azul-claro text-azul"><Phone size={19} strokeWidth={2} aria-hidden /></a>
+      </> : <p className="text-suave">{ultima ? `Lo llevó ${nombreMovil(db, ultima.movilId)}` : 'Sin móvil asignado'}</p>}
+    </div>
+  )
+}
 
+/** Panel de la mesa de operaciones y del detalle en computador. */
+export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domicilio; accionInicial?: Accion | null; alCerrar?: () => void; pagina?: boolean }) {
+  const { db, usuario } = useCuenta()
+  const [accion, setAccion] = useState<Accion | null>(accionInicial)
+  const secciones = useSecciones(d)
+  const acciones = useAccionesDomicilio(d)
+  const [ver, setVer] = useState('datos')
+  const actual = secciones.find((s) => s.id === ver) ?? secciones[0]
   if (accion && !pagina) return <DialogoAccion accion={accion} d={d} alCerrar={() => setAccion(null)} />
   const H = pagina ? 'h1' : 'h2'
   return (
-    <article className="@container animate-vista px-4 pb-6 sm:px-5">
-      <header className="flex items-start justify-between gap-3 pb-3 pt-3">
+    <article className="flex h-full animate-vista flex-col px-5 *:shrink-0">
+      <header className="flex items-start justify-between gap-3 pb-3 pt-4">
         <div className="min-w-0">
-          <H className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums ${pagina ? 'text-2xl lg:text-[1.75rem] lg:leading-9' : 'text-lg'}`}>{d.codigo}<Estado de={d.estado} /></H>
-          <p className="mt-0.5 text-sm text-suave">{esCentral && `${nombreEmprendimiento(db, d.emprendimientoId)} · `}{d.referencia && `Ref. ${d.referencia} · `}{fechaHora(d.creado)}</p>
+          <H className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-bold tabular-nums tracking-tight ${pagina ? 'text-[1.625rem] leading-9' : 'text-lg'}`}>{d.codigo}<Estado de={d.estado} /></H>
+          <p className="mt-0.5 text-sm text-suave">{usuario.rol === 'central' && `${nombreEmprendimiento(db, d.emprendimientoId)} · `}{d.referencia && `Ref. ${d.referencia} · `}{fechaHora(d.creado)}</p>
         </div>
         {alCerrar && <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />}
       </header>
-
       <Progreso estado={d.estado} />
-      <div className="mt-3 grid gap-3 empty:hidden">
-        {d.estado === 'novedad' && novedad && <Nota tono="rojo" icono={ICONO.novedades}><b className="font-semibold">{MOTIVOS[novedad.motivo]}.</b> {novedad.detalle}</Nota>}
-        {d.estado === 'cancelado' && <Nota tono="gris">La solicitud se canceló.{eventos.at(-1)?.detalle && ` ${eventos.at(-1)!.detalle}`}</Nota>}
-        {d.estado === 'entregado' && (saldo > 0
-          ? <Nota tono="ambar" icono={ICONO.novedades}>Entregado con una diferencia: faltan <b className="font-semibold">{pesos(saldo)}</b> por recaudar.</Nota>
-          : <Nota tono="verde" icono={Check}>Entregado y cobrado por completo.</Nota>)}
-      </div>
-
+      <div className="mt-3 empty:hidden"><NotaEstado d={d} /></div>
       <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
-        {principal && <Boton className="grow @xl:grow-0 @xl:px-8!" onClick={() => setAccion(principal.accion)}>{principal.texto}</Boton>}
-        {despacho && ['cotizado', 'aceptado'].includes(d.estado) && <Boton variante="secundario" onClick={() => setAccion('cotizar')}>Cambiar precio</Boton>}
-        {despacho && ['asignado', 'recogido', 'devolucion_en_curso'].includes(d.estado) && <Boton variante="secundario" onClick={() => setAccion('asignar')}>Reasignar</Boton>}
-        {(puedeAbonar || (d.estado === 'entregado' && caja && saldo > 0)) && <Boton variante="secundario" onClick={() => setAccion('pago')}>{d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono'}</Boton>}
-        {puedeCancelar && <Boton variante="peligro" onClick={() => setAccion('cancelar')}>Cancelar</Boton>}
+        {acciones.map((a) => <Boton key={a.accion} variante={a.clase === 'principal' ? 'primario' : a.clase === 'peligro' ? 'peligro' : 'secundario'} className={a.clase === 'principal' ? 'grow' : ''} onClick={() => setAccion(a.accion)}>{a.texto}</Boton>)}
       </div>
-
-      <div className="mt-5 grid items-start gap-x-10 gap-y-5 @3xl:grid-cols-2">
-        <div className="grid gap-5">
-          <Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre} · <Telefono n={d.destinatario.telefono} />{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
-          <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
-            {recorrido === 'cargando' ? 'Calculando el recorrido…' : !recorrido || recorrido === 'sin' ? 'Recorrido no disponible ahora' : `${recorrido.km.toLocaleString('es-CO', { maximumFractionDigits: 1 })} km por la vía, unos ${recorrido.minutos} min`}
-          </p>
-          <div className="flex items-center gap-3 border-y border-borde py-3">
-            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-azul-claro text-azul"><ICONO.moviles size={18} strokeWidth={1.9} /></span>
-            {movil && contacto ? (
-              <div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 font-semibold">{nombreMovil(db, movil.id)}<EstadoDeMovil de={estadoMovil(db, movil, ahora)} activos={1} /></p>
-                <p className="text-sm text-suave"><Telefono n={contacto.telefono} /> · {movil.ubicacion ? <span className={ubicacionVigente(movil.ubicacion, ahora) ? '' : 'font-medium text-ambar-texto'}>ubicación {hace(movil.ubicacion.capturada, ahora)}{movil.ubicacion.simulada && ' (simulada)'}</span> : 'sin ubicación'}</p></div>
-            ) : <p className="text-suave">{ultima ? `Lo llevó ${nombreMovil(db, ultima.movilId)}` : 'Sin móvil asignado'}</p>}
-          </div>
-        </div>
-        <Cobro d={d} saldo={saldo} />
-        <div>
-          <Desplegable titulo="Historial" abierto={pagina}>
-            <ol className="ml-1 border-l-2 border-borde">
-              {[...eventos].reverse().map((x, i) => (
-                <li key={x.id} className={`relative pb-4 pl-4 text-sm before:absolute before:-left-[5px] before:top-1.5 before:size-2 before:rounded-full before:ring-2 before:ring-white last:pb-0 ${i ? 'before:bg-control' : 'before:bg-vivo'}`}>
-                  <p className="font-medium">{x.titulo}{x.inconsistencia && <> <Insignia tono="ambar" icono={ICONO.novedades}>Revisar</Insignia></>}</p>
-                  {x.detalle && <p>{x.detalle}</p>}
-                  <p className="text-suave">{fechaHora(x.fecha)} · {x.actor}{x.capturado && ` · guardado sin conexión a las ${fechaHora(x.capturado)}`}</p>
-                </li>
-              ))}
-            </ol>
-          </Desplegable>
-        </div>
-        <div>
-          {d.seguimiento && <Desplegable titulo="Enlace para el destinatario" abierto={pagina && !cerrado}><Enlace d={d} cerrado={cerrado} editable={!esCentral || despacho} /></Desplegable>}
-          {prueba && <Desplegable titulo="Prueba de entrega"><VerPrueba prueba={prueba} domicilioId={d.id} /></Desplegable>}
-          {d.estado === 'entregado' && (usuario.rol === 'emprendimiento' || d.valoracion) && <Desplegable titulo={d.valoracion ? `Calificación: ${d.valoracion.estrellas} de 5` : 'Califica el servicio'} abierto={pagina && !d.valoracion}><Calificacion d={d} /></Desplegable>}
-        </div>
+      <div role="tablist" aria-label="Partes del domicilio" className="mt-3 flex flex-wrap gap-x-4 border-b border-borde">
+        {secciones.map((s) => <button key={s.id} type="button" role="tab" aria-selected={s === actual} onClick={() => setVer(s.id)} className={`-mb-px min-h-10 border-b-2 text-sm font-semibold transition-colors ${s === actual ? 'border-azul text-azul' : 'border-transparent text-suave hover:text-tinta'}`}>{s.texto}</button>)}
       </div>
+      <div role="tabpanel" aria-label={actual.texto} className="min-h-0 shrink! grow basis-0 overflow-y-auto py-4"><div key={actual.id} className="flex h-full animate-vista flex-col gap-4 *:shrink-0">{actual.elemento}</div></div>
       {accion && <DialogoAccion accion={accion} d={d} alCerrar={() => setAccion(null)} />}
     </article>
+  )
+}
+
+function DatosDomicilio({ d }: { d: Domicilio }) {
+  const { recorrido } = useMapaServicio(d)
+  return (
+    <>
+      <Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre} · <Telefono n={d.destinatario.telefono} />{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
+      <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
+        {recorrido === 'cargando' ? 'Calculando el recorrido…' : !recorrido || recorrido === 'sin' ? 'Recorrido no disponible ahora' : `${recorrido.km.toLocaleString('es-CO', { maximumFractionDigits: 1 })} km por la vía, unos ${recorrido.minutos} min`}
+      </p>
+      <Datos filas={[['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Domicilio', `Lo paga: ${PAGADORES[d.quienPaga].toLowerCase()}`]]} />
+      <div className="border-y border-borde py-1"><LineaMovil d={d} /></div>
+    </>
+  )
+}
+function Historial({ d }: { d: Domicilio }) {
+  const { db } = useCuenta()
+  const eventos = db.eventos.filter((x) => x.domicilioId === d.id).reverse()
+  return (
+    <Paginas items={eventos} alto={5} etiqueta="Historial" vacio="Sin movimientos." llave={(x) => x.id}>
+      {(x) => (
+        <div className="flex items-start gap-3 py-2.5 text-sm">
+          <span aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${x === eventos[0] ? 'bg-vivo' : 'bg-control'}`} />
+          <div className="min-w-0"><p className="truncate font-semibold">{x.titulo}{x.inconsistencia && <> <Insignia tono="ambar" icono={ICONO.novedades}>Revisar</Insignia></>}</p>
+            <p className="truncate" title={x.detalle}>{x.detalle || x.actor}</p>
+            <p className="truncate text-suave">{fechaHora(x.fecha)}{x.detalle && ` · ${x.actor}`}{x.capturado && ` · guardado sin conexión ${fechaHora(x.capturado)}`}</p></div>
+        </div>
+      )}
+    </Paginas>
   )
 }
 
@@ -164,7 +204,7 @@ function Enlace({ d, cerrado, editable }: { d: Domicilio; cerrado: boolean; edit
   return (
     <>
       <p data-enlace className="break-all rounded-sm bg-fondo p-2 text-sm">{url}</p>
-      <p className="mt-2 text-sm text-suave">Vence {fechaHora(s.vence)}.{!conServidor && ' En esta demo solo abre en este navegador.'}</p>
+      <p className="mt-2 text-sm text-suave">{!conServidor && 'En esta demo solo abre en este navegador. '}Vence {fechaHora(s.vence)}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Boton variante="secundario" icono={copiado ? Check : Copy} onClick={async () => { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2500) }}>{copiado ? 'Copiado' : 'Copiar'}</Boton>
         <Link to={`/seguimiento/${s.token}`} target="_blank" className={claseBoton('secundario')}><ExternalLink size={18} strokeWidth={1.9} aria-hidden />Abrir</Link>
@@ -195,7 +235,7 @@ function Calificacion({ d }: { d: Domicilio }) {
   if (usuario.rol !== 'emprendimiento') return <p className="text-sm">{d.valoracion!.comentario || 'Sin comentario.'}</p>
   return (
     <div className="grid gap-4">
-      <Opciones etiqueta="Puntaje" columnas valor={estrellas} alCambiar={setEstrellas} opciones={['1', '2', '3', '4', '5'].map((v) => ({ v, t: v, icono: Star }))} />
+      <Opciones etiqueta="Puntaje" fila valor={estrellas} alCambiar={setEstrellas} opciones={['1', '2', '3', '4', '5'].map((v) => ({ v, t: v, icono: Star }))} />
       <Texto etiqueta="Comentario (opcional)" valor={comentario} alCambiar={setComentario} />
       <Boton variante="secundario" onClick={() => hacer('calificar', { domicilioId: d.id, estrellas: Number(estrellas), comentario }, 'Calificación guardada.')}>{d.valoracion ? 'Actualizar' : 'Guardar calificación'}</Boton>
     </div>

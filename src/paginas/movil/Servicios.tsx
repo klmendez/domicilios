@@ -1,59 +1,57 @@
-import { useNavigate, Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { impedimentoMovil, saldoDestinatario, serviciosActivos, serviciosOfertables } from '../../dominio/consultas'
+import type { ResumenServicio } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
-import { Boton, Estado, Nota, Pagina, Segmentos, Superficie, Vacio } from '../../ui/base'
-import { pesos } from '../../ui/formato'
-import { ICONO } from '../../ui/iconos'
-import { Progreso } from '../../ui/Trayecto'
+import { Boton, Datos, Insignia, Nota, Segmentos, claseBoton } from '../../ui/base'
+import { ESTADOS, km, pesos } from '../../ui/formato'
+import { ICONO, ICONO_ESTADO } from '../../ui/iconos'
+import { Acciones, Exito, Fila, Paginas, Pantalla } from '../../ui/pantalla'
 
 export function Servicios({ vista }: { vista: 'asignados' | 'disponibles' }) {
-  const { db, usuario } = useCuenta()
+  const { db, usuario, ahora } = useCuenta()
   const navegar = useNavigate()
   const activos = serviciosActivos(db, usuario.id)
+  const ofertables = serviciosOfertables(db, usuario)
+  const impedimento = impedimentoMovil(db, db.moviles.find((m) => m.id === usuario.id)!, ahora)
   return (
-    <Pagina estrecha titulo="Servicios">
-      <div className="mb-3 max-w-md"><Segmentos etiqueta="Qué servicios ver" valor={vista} alCambiar={(v) => navegar(v === 'asignados' ? '/servicios' : '/disponibles', { replace: true })}
-        opciones={[{ v: 'asignados', t: 'Asignados', n: activos.length }, { v: 'disponibles', t: 'Disponibles', n: serviciosOfertables(db, usuario).length }]} /></div>
-      {vista === 'disponibles' ? <Ofertas /> : (
-        <Superficie>
-          {!activos.length && <Vacio icono={ICONO.domicilios}>No tienes servicios asignados.</Vacio>}
-          <ul className="divide-y divide-borde">
-            {activos.map((d) => (
-              <li key={d.id}><Link to={`/domicilio/${d.id}`} className="grid gap-3 py-4 first:pt-1">
-                <span className="flex items-start justify-between gap-4">
-                  <span className="min-w-0"><span className="flex items-center gap-2 text-base font-semibold">{d.codigo}<Estado de={d.estado} /></span><span className="mt-1 block text-sm">{d.entrega.direccion}</span><span className="block text-sm text-suave">{d.destinatario.nombre}</span></span>
-                  <span className="shrink-0 text-right"><span className="importe block text-xl">{pesos(saldoDestinatario(db, d.id))}</span><span className="text-xs text-suave">por cobrar</span></span>
-                </span>
-                <Progreso estado={d.estado} corto />
-              </Link></li>
-            ))}
-          </ul>
-        </Superficie>
-      )}
-    </Pagina>
+    <Pantalla titulo="Servicios" pestanas={<Segmentos etiqueta="Qué servicios ver" valor={vista} alCambiar={(v) => navegar(v === 'asignados' ? '/servicios' : '/disponibles', { replace: true })}
+      opciones={[{ v: 'asignados', t: 'Asignados', n: activos.length }, { v: 'disponibles', t: 'Disponibles', n: ofertables.length }]} />}>
+      {vista === 'asignados' ? (
+        <Paginas items={activos} alto={4.75} etiqueta="Servicios asignados" icono={ICONO.domicilios} vacio="No tienes servicios asignados." accionVacio={<Link to="/disponibles" className={claseBoton('accion')}>Ver disponibles</Link>} llave={(d) => d.id}>
+          {(d) => <Fila a={`/domicilio/${d.id}`} icono={ICONO_ESTADO[d.estado]} titulo={`${d.codigo} · ${ESTADOS[d.estado]}`} detalle={d.estado === 'recogido' ? d.entrega.direccion : d.recogida.direccion}
+            despues={d.estado !== 'devolucion_en_curso' && <span className="text-right"><span className="importe block text-base">{pesos(saldoDestinatario(db, d.id))}</span><span className="text-xs text-suave">por cobrar</span></span>} />}
+        </Paginas>
+      ) : <>
+        {impedimento && <Nota tono="ambar">Ahora no puedes postularte: {impedimento.toLowerCase()}.</Nota>}
+        <Paginas items={ofertables} alto={4.75} etiqueta="Servicios disponibles" icono={ICONO.domicilios} vacio="No hay servicios por tomar. Te avisaremos cuando llegue uno." llave={(s) => s.id}>
+          {(s) => <div data-servicio={s.codigo} className="grid"><Fila a={`/disponible/${s.id}`} icono={ICONO.recorridos} titulo={s.zona} detalle={`${s.codigo} · ${km(s.distanciaKm)}`}
+            despues={<span className="grid justify-items-end gap-0.5"><span className="importe text-base">{pesos(s.tarifa)}</span>{s.ofertado && <Insignia tono="verde">Postulado</Insignia>}</span>} /></div>}
+        </Paginas>
+      </>}
+    </Pantalla>
   )
 }
 
-function Ofertas() {
+export function Disponible() {
+  const { id } = useParams()
+  const { db, usuario } = useCuenta()
+  const s = serviciosOfertables(db, usuario).find((x) => x.id === id)
+  if (s) return <DetalleDisponible s={s} />
+  // Pudo asignarse mientras se miraba.
+  return <Navigate to={serviciosActivos(db, usuario.id).some((d) => d.id === id) ? `/domicilio/${id}` : '/disponibles'} replace />
+}
+function DetalleDisponible({ s }: { s: ResumenServicio }) {
   const { db, usuario, ahora, hacer } = useCuenta()
-  const lista = serviciosOfertables(db, usuario)
+  const [recien, setRecien] = useState(false)
   const impedimento = impedimentoMovil(db, db.moviles.find((m) => m.id === usuario.id)!, ahora)
   return (
-    <>
-      {impedimento && <div className="mb-3"><Nota tono="ambar">Ahora no puedes ofertar: {impedimento.toLowerCase()}.</Nota></div>}
-      <Superficie>
-        {!lista.length && <Vacio icono={ICONO.domicilios}>No hay servicios por tomar. Te avisaremos cuando llegue uno.</Vacio>}
-        <ul className="divide-y divide-borde">
-          {lista.map((s) => (
-            <li key={s.id} data-servicio={s.codigo} className="flex items-center justify-between gap-4 py-3">
-              <div className="min-w-0"><p className="font-semibold">{s.zona}</p><p className="text-sm text-suave">{s.codigo} · {s.distanciaKm.toFixed(1)} km en línea recta</p><p className="importe mt-1 text-xl">{pesos(s.tarifa)}</p></div>
-              {s.ofertado ? <Boton variante="secundario" onClick={() => hacer('retirarOferta', { domicilioId: s.id }, 'Oferta retirada.')}>Retirar oferta</Boton>
-                : <Boton disabled={!!impedimento} onClick={() => hacer('ofertar', { domicilioId: s.id }, 'Oferta enviada a la central.')}>Ofertar</Boton>}
-            </li>
-          ))}
-        </ul>
-        {lista.length > 0 && <p className="border-t border-borde pt-3 text-sm text-suave">Ofertar avisa a la central que puedes tomarlo. Ella decide la asignación.</p>}
-      </Superficie>
-    </>
+    <Pantalla titulo={s.codigo} volver="/disponibles" pie={<Acciones>{s.ofertado ? <Boton variante="secundario" onClick={async () => { await hacer('retirarOferta', { domicilioId: s.id }, 'Postulación retirada.'); setRecien(false) }}>Retirar mi postulación</Boton>
+      : <Boton disabled={!!impedimento} onClick={async () => { if (await hacer('ofertar', { domicilioId: s.id })) setRecien(true) }}>Postularme</Boton>}</Acciones>}>
+      {s.ofertado ? <Exito titulo={recien ? '¡Postulación enviada!' : 'Ya te postulaste'}>La central decide a quién se lo asigna. Te avisaremos aquí.</Exito>
+        : <div><p className="text-sm text-suave">Valor del domicilio</p><p className="importe text-[1.75rem] leading-9">{pesos(s.tarifa)}</p></div>}
+      <Datos filas={[['Recorrido', s.zona], ['Distancia', `${km(s.distanciaKm)} en línea recta`], ...(s.ofertado ? [['Valor', pesos(s.tarifa)] as [string, string]] : [])]} />
+      {!s.ofertado && (impedimento ? <Nota tono="ambar">Ahora no puedes postularte: {impedimento.toLowerCase()}.</Nota> : <Nota>La dirección y los datos del cliente aparecen cuando la central te lo asigne.</Nota>)}
+    </Pantalla>
   )
 }

@@ -1,0 +1,157 @@
+// Pantallas que comparten todos los perfiles: avisos, cuenta, instalación, privacidad y comprobantes.
+import { Bell, CheckCheck, Download, FileText, KeyRound, LogOut, MapPinned, Mic, PlusSquare, Printer, Share, ShieldCheck, WifiOff, UserRound, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { bandeja, domiciliosVisibles, nombreContraparte } from '../dominio/consultas'
+import type { Liquidacion } from '../dominio/tipos'
+import { simularCorte } from '../datos/almacen'
+import { conServidor } from '../datos/servidor'
+import { useCuenta } from '../datos/sesion'
+import { CambiarMiClave } from '../ui/Acceso'
+import { useIdentidad } from '../ui/Armazon'
+import { Boton, Casilla, Datos, Nota, Segmentos, Tabla } from '../ui/base'
+import { fecha, fechaHora, hace, pesos } from '../ui/formato'
+import { ICONO } from '../ui/iconos'
+import { aplicarMovimiento, movimientoElegido } from '../ui/movimiento'
+import { Acciones, Avatar, Fila, Filas, Paginas, Pantalla } from '../ui/pantalla'
+
+export function Avisos() {
+  const { db, usuario, ahora, hacer } = useCuenta()
+  const [ver, setVer] = useState<'todos' | 'nuevos' | 'domicilios'>('todos')
+  const todos = db.notificaciones.filter((n) => n.para === bandeja(usuario)).reverse()
+  const sinLeer = todos.filter((n) => !n.leida)
+  const lista = ver === 'nuevos' ? sinLeer : ver === 'domicilios' ? todos.filter((n) => n.domicilioId) : todos
+  const visibles = new Set(domiciliosVisibles(db, usuario).map((d) => d.id))
+  return (
+    <Pantalla titulo="Avisos" volver="/" pestanas={<Segmentos etiqueta="Qué avisos ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'todos', t: 'Todos' }, { v: 'nuevos', t: 'Sin leer', n: sinLeer.length }, { v: 'domicilios', t: 'Domicilios' }]} />}
+      pie={sinLeer.length > 0 && <Acciones><Boton variante="accion" icono={CheckCheck} onClick={() => hacer('marcarLeidas', {})}>Marcar como leídos</Boton></Acciones>}>
+      <Paginas items={lista} alto={4.75} clave={ver} etiqueta="Avisos" icono={Bell} vacio="No tienes avisos aquí." llave={(n) => n.id}>
+        {(n) => <Fila a={n.domicilioId && visibles.has(n.domicilioId) ? `/domicilio/${n.domicilioId}` : undefined}
+          antes={<span aria-hidden className={`mx-1 size-2.5 shrink-0 rounded-full ${n.leida ? 'bg-borde' : 'bg-naranja'}`} />}
+          titulo={<span className={`line-clamp-2 whitespace-normal text-sm leading-5 ${n.leida ? 'font-medium' : ''}`}>{n.texto}</span>} detalle={`${hace(n.fecha, ahora)}${n.leida ? '' : ' · sin leer'}`} />}
+      </Paginas>
+    </Pantalla>
+  )
+}
+
+/** `extras`: lo propio de cada perfil. */
+export function Cuenta({ extras, volver }: { extras?: ReactNode; volver?: string }) {
+  const { usuario, salir, enLinea } = useCuenta()
+  const { nombre, rol } = useIdentidad()
+  const navegar = useNavigate()
+  const [clave, setClave] = useState(false)
+  const instalada = matchMedia('(display-mode: standalone)').matches
+  return (
+    <Pantalla titulo="Mi cuenta" volver={volver} pie={<Acciones><Boton variante="secundario" icono={LogOut} onClick={() => { salir(); navegar('/') }}>{conServidor ? 'Cerrar sesión' : 'Cambiar de perfil'}</Boton></Acciones>}>
+      <div className="flex items-center gap-3 pb-1"><Avatar nombre={nombre} className="size-12 text-lg" /><p className="min-w-0"><span className="block truncate text-[1.0625rem] font-bold">{nombre}</span><span className="block truncate text-sm text-suave">{rol}{usuario.usuario && ` · usuario ${usuario.usuario}`}</span></p></div>
+      <Filas etiqueta="Opciones">
+        <Fila a="/perfil/datos" icono={UserRound} titulo="Mis datos" />
+        {extras}
+        {conServidor && <Fila alTocar={() => setClave(true)} icono={KeyRound} titulo="Cambiar mi contraseña" />}
+        <Fila a="/perfil/privacidad" icono={ShieldCheck} titulo="Privacidad y animaciones" />
+        {!instalada && <Fila a="/perfil/instalar" icono={Download} titulo="Instalar la aplicación" />}
+        {usuario.rol === 'movil' && enLinea && !conServidor && <Fila alTocar={() => simularCorte(true)} icono={WifiOff} titulo="Simular pérdida de señal" />}
+      </Filas>
+      {clave && <CambiarMiClave alCerrar={() => setClave(false)} />}
+    </Pantalla>
+  )
+}
+function MisDatos() {
+  const { db, usuario } = useCuenta()
+  const e = db.emprendimientos.find((x) => x.id === usuario.id), m = db.moviles.find((x) => x.id === usuario.id)
+  return (
+    <Pantalla titulo="Mis datos" volver="/perfil">
+      <Datos filas={[
+        ...(e ? [['Negocio', e.nombre], ['Dirección', e.punto.direccion]] as [string, string][] : []),
+        ...(m ? [['Móvil', m.codigo], ['Placa', m.placa], ['Identificación', m.identificacion]] as [string, string][] : []),
+        ['Nombre', usuario.nombre], ['Teléfono', usuario.telefono], ['Correo', usuario.correo], ['Desde', fecha(usuario.creado)],
+      ]} />
+      <Nota>Para corregir un dato, avisa a la central.</Nota>
+    </Pantalla>
+  )
+}
+export function Privacidad() {
+  const [reducido, setReducido] = useState(movimientoElegido)
+  const punto = (Icono: LucideIcon, t: string, x: string) => <div key={t} className="flex gap-3 py-3"><Icono size={22} strokeWidth={1.8} className="mt-0.5 shrink-0 text-azul" aria-hidden /><p><b className="block font-semibold">{t}</b><span className="text-sm text-suave">{x}</span></p></div>
+  return (
+    <Pantalla titulo="Privacidad" volver="/perfil">
+      <Filas>
+        {punto(MapPinned, 'Ubicación', 'Solo se comparte la del domiciliario, cuando la activa y está disponible o en servicio.')}
+        {punto(FileText, 'Datos del cliente', 'El domiciliario los ve únicamente mientras lleva el pedido.')}
+        {punto(Mic, 'Dictado por voz', 'Tu navegador puede procesar el audio con su propio servicio. DOMI no guarda el audio.')}
+      </Filas>
+      <Casilla etiqueta="Reducir las animaciones" valor={reducido} alCambiar={(v) => { aplicarMovimiento(v); setReducido(v) }} />
+    </Pantalla>
+  )
+}
+
+interface Instalable extends Event { prompt(): Promise<unknown> }
+let instalable: Instalable | null = null
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalable = e as Instalable })
+export function Instalar() {
+  const [lista, setLista] = useState(!!instalable)
+  useEffect(() => { const f = () => setLista(true); addEventListener('beforeinstallprompt', f); return () => removeEventListener('beforeinstallprompt', f) }, [])
+  const ios = /iphone|ipad/i.test(navigator.userAgent)
+  const pasos: [LucideIcon, string][] = ios ? [[Share, 'Toca Compartir en Safari.'], [PlusSquare, 'Elige «Agregar a inicio».'], [ICONO.inicio, 'Abre DOMI desde su icono.']]
+    : [[Download, 'Abre el menú del navegador.'], [PlusSquare, 'Elige «Instalar aplicación» o «Agregar a pantalla de inicio».'], [ICONO.inicio, 'Abre DOMI desde su icono.']]
+  return (
+    <Pantalla titulo="Instalar la aplicación" volver="/perfil" encabezado="Ten DOMI a un toque" pie={lista && <Acciones><Boton icono={Download} onClick={async () => { await instalable?.prompt(); instalable = null; setLista(false) }}>Instalar ahora</Boton></Acciones>}>
+      <p className="text-suave">Abre en pantalla completa y sin buscar la página.</p>
+      <ol className="divide-y divide-borde border-y border-borde">{pasos.map(([Icono, t], i) => <li key={t} className="flex min-h-14 items-center gap-3"><Icono size={22} strokeWidth={1.8} className="shrink-0 text-azul" aria-hidden /><span><b className="font-semibold">{i + 1}.</b> {t}</span></li>)}</ol>
+    </Pantalla>
+  )
+}
+
+export function RutasCuenta({ extras, volver, children }: { extras?: ReactNode; volver?: string; children?: ReactNode }) {
+  return (
+    <Routes>
+      <Route index element={<Cuenta extras={extras} volver={volver} />} />
+      <Route path="datos" element={<MisDatos />} />
+      <Route path="privacidad" element={<Privacidad />} />
+      <Route path="instalar" element={<Instalar />} />
+      {children}
+      <Route path="*" element={<Navigate to="/perfil" replace />} />
+    </Routes>
+  )
+}
+
+// ----------------------------------------------------------- Comprobante
+export function PantallaLiquidacion({ volver }: { volver: string }) {
+  const { id } = useParams()
+  const { db } = useCuenta()
+  const l = db.liquidaciones.find((x) => x.id === id)
+  return l ? <Comprobante l={l} volver={volver} /> : <Navigate to={volver} replace />
+}
+function Comprobante({ l, volver }: { l: Liquidacion; volver: string }) {
+  const { db } = useCuenta()
+  const [ver, setVer] = useState<'resumen' | 'movimientos'>('resumen')
+  const movimientos = db.movimientos.filter((m) => m.liquidacionId === l.id)
+  const fechas = movimientos.map((m) => m.fecha)
+  const datos = (
+    <Datos filas={[
+      ['Contraparte', nombreContraparte(db, l.contraparte, l.contraparteId)], ['Emitido', fechaHora(l.fecha)],
+      ['Período', fechas.length ? `${fecha(Math.min(...fechas))} a ${fecha(Math.max(...fechas))}` : `${fecha(l.desde)} a ${fecha(l.hasta)}`],
+      [l.esperado >= 0 ? 'Debía entregar' : 'Debía recibir', pesos(Math.abs(l.esperado))],
+      [l.esperado >= 0 ? 'Entregó' : 'Recibió', pesos(l.pagado)],
+      ['Diferencia', l.diferencia ? `${pesos(l.diferencia)} · ${l.nota}` : 'Sin diferencia'],
+    ]} />
+  )
+  return (
+    <Pantalla titulo={`Comprobante ${l.codigo}`} volver={volver} ancho="medio" pestanas={<Segmentos etiqueta="Qué ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'resumen', t: 'Resumen' }, { v: 'movimientos', t: 'Movimientos', n: movimientos.length }]} />}
+      pie={<Acciones><Boton variante="secundario" icono={Printer} onClick={() => print()}>Imprimir o guardar en PDF</Boton></Acciones>}>
+      {ver === 'resumen' ? <>
+        <div><p className="text-sm text-suave">{l.esperado >= 0 ? 'Dinero entregado a la central' : 'Dinero pagado por la central'}</p><p className="importe text-[1.75rem] leading-9">{pesos(l.pagado)}</p></div>
+        {datos}<p className="text-sm text-suave">Comprobante interno, sin validez contable.</p>
+      </> : (
+        <Paginas items={movimientos} alto={3.75} etiqueta="Movimientos" vacio="Sin movimientos." llave={(m) => m.id}>
+          {(m) => <Fila titulo={<span className="font-medium">{m.concepto}</span>} detalle={fechaHora(m.fecha)} despues={<span className="font-semibold tabular-nums">{pesos(m.importe)}</span>} />}
+        </Paginas>
+      )}
+      <div className="comprobante hidden">
+        <h1 className="mb-4 text-xl font-bold">DOMI · Comprobante {l.codigo}</h1>{datos}
+        <div className="my-5"><Tabla columnas={[{ t: 'Concepto' }, { t: 'Valor', num: true }]} filas={movimientos.map((m) => ({ id: m.id, celdas: [m.concepto, pesos(m.importe)] }))} /></div>
+        <p>Comprobante interno, sin validez contable.</p>
+      </div>
+    </Pantalla>
+  )
+}

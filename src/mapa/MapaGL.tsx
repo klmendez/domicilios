@@ -65,7 +65,7 @@ function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
 }
 
 export default function MapaGL({
-  marcas = [], rutas = [], circulos = [], lugares = SIN_LUGARES, foco, elegido = null, alElegir, alTocar, encuadre, margen = {}, seguible, incrustado, creditosArriba, tema, etiqueta, className = 'h-64',
+  marcas = [], rutas = [], circulos = [], lugares = SIN_LUGARES, foco, elegido = null, alElegir, alTocar, alCentrar, encuadre, margen = {}, seguible, incrustado, creditosArriba, sinControles, tema, etiqueta, className = 'h-64',
 }: PropsMapa) {
   const nodo = useRef<HTMLDivElement>(null)
   const mapa = useRef<MapLibre | null>(null)
@@ -78,17 +78,19 @@ export default function MapaGL({
   const [yo, setYo] = useState<Marca | null>(null)
   const [aviso, setAviso] = useState('')
 
-  const actual = useRef({ marcas, rutas, circulos, lugares, alElegir, alTocar, margen })
-  actual.current = { marcas, rutas, circulos, lugares, alElegir, alTocar, margen }
+  const actual = useRef({ marcas, rutas, circulos, lugares, alElegir, alTocar, alCentrar, margen })
+  actual.current = { marcas, rutas, circulos, lugares, alElegir, alTocar, alCentrar, margen }
   const duracion = (ms: number) => (movimientoReducido() ? 0 : ms)
 
   // -------------------------------------------------------------- Cámara
   const encuadrar = useCallback((ms = 600) => {
     const m = mapa.current
-    const { marcas, circulos, margen } = actual.current
+    const { marcas, rutas, circulos, margen } = actual.current
     if (!m || !nodo.current) return
     const caja = new LngLatBounds()
     marcas.forEach((x) => caja.extend([x.lng, x.lat]))
+    // El recorrido también debe verse entero, no solo sus extremos.
+    if (marcas.length) rutas.forEach((r) => r.puntos.forEach((p) => caja.extend(p as [number, number])))
     if (!marcas.length) circulos.forEach((z) => caja.extend([z.lng - z.radioKm / 111, z.lat - z.radioKm / 111]).extend([z.lng + z.radioKm / 111, z.lat + z.radioKm / 111]))
     if (caja.isEmpty()) return
     const { clientWidth: w, clientHeight: h } = nodo.current
@@ -128,7 +130,7 @@ export default function MapaGL({
     m.on('sourcedata', (e) => { if (e.sourceId === 'base' && e.tile) setEstado('listo') })
     m.on('resize', () => { if (!movido.current) encuadrar(0) })
     m.on('movestart', (e) => { if (e.originalEvent) movido.current = true })
-    m.on('moveend', () => setVista((v) => v + 1))
+    m.on('moveend', (e) => { setVista((v) => v + 1); if ((e as { originalEvent?: unknown }).originalEvent) actual.current.alCentrar?.({ lat: m.getCenter().lat, lng: m.getCenter().lng }) })
     m.on('dragstart', () => setSeguir(false))
     m.setMissingStyleImageResolver((id) => { if (id === 'punto-lugar' && !m.hasImage(id)) m.addImage(id, puntoLugar(), { pixelRatio: 2 }) })
     const lugarEn = ({ x, y }: { x: number; y: number }) => m.getLayer('lugares') ? m.queryRenderedFeatures([[x - 9, y - 9], [x + 9, y + 9]], { layers: ['lugares'] })[0] : undefined
@@ -244,11 +246,14 @@ export default function MapaGL({
   const claveEncuadre = encuadre ?? marcas.map((m) => m.id).join()
   const hecho = useRef(false)
   useEffect(() => { movido.current = false; encuadrar(hecho.current ? 600 : 0); hecho.current = true }, [claveEncuadre, margen.bottom, margen.right, encuadrar])
+  // El recorrido llega después que los marcadores: se vuelve a encuadrar una vez, si la persona no movió el mapa.
+  const trazados = rutas.map((r) => r.id.replace(/-(hecha|alt\d+)$/, '')).filter((x, i, a) => a.indexOf(x) === i).join()
+  useEffect(() => { if (trazados && !movido.current && !seguir) encuadrar(300) }, [trazados])
 
   useEffect(() => {
     if (!foco) return
     movido.current = true
-    mapa.current?.easeTo({ center: [foco.lng, foco.lat], zoom: foco.zoom, duration: duracion(700) })
+    mapa.current?.easeTo({ center: [foco.lng, foco.lat], zoom: foco.zoom ?? mapa.current.getZoom(), duration: duracion(700) })
   }, [foco])
 
   const seguido = marcas.find((m) => m.id === seguible)
@@ -291,7 +296,7 @@ export default function MapaGL({
           {aviso || (estado === 'sin_mapa' ? 'Este navegador no puede mostrar el mapa.' : 'No se pudo cargar la cartografía. Revisa tu conexión.')}
         </p>
       )}
-      {estado !== 'sin_mapa' && (
+      {estado !== 'sin_mapa' && !sinControles && (
         <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
           <div className={grupo}>
             {control(completa ? Minimize2 : Maximize2, completa ? 'Salir de pantalla completa' : 'Pantalla completa', () => { setCompleta(!completa); setTimeout(() => mapa.current?.resize(), 0) })}

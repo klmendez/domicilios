@@ -55,7 +55,7 @@ Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. 
 - **No se reciben archivos de audio**: transcribirlos exige contratar un servicio y llamarlo desde el servidor, para no publicar su clave.
 - El mensaje escrito o pegado se interpreta en el propio equipo, con reglas. Puede equivocarse: lo que llena queda marcado para revisar y nada se envía solo.
 - El GPS funciona solo con la aplicación abierta en pantalla. El recorrido simulado siempre aparece rotulado y no existe en la versión conectada publicada.
-- Faltan: verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
+- Faltan: recuperación de contraseña por correo, logo de cada negocio, ganancias del domiciliario por servicio (la empresa no ha definido el pago), verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
 
 ## Configuración del mapa
 
@@ -76,10 +76,16 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 - `src/dominio/`: reglas de negocio sin interfaz. `motor.ts` recibe un comando y devuelve el estado nuevo, o lo rechaza entero. `consultas.ts` define qué ve cada perfil. `mensaje.ts` saca los datos de un pedido escrito o dictado.
 - `src/datos/`: `servidor.ts` habla con Supabase; `almacen.ts` guarda los datos, los mantiene al día y maneja la cola sin conexión.
 - `src/estilos.css`: tokens del sistema de diseño (colores, radios, sombras, movimiento) y estilos de los marcadores.
-- `src/ui/`: componentes reutilizables. `base.tsx` tiene botones, formularios, estados y tablas; `iconos.tsx`, un icono por concepto; `Hoja.tsx`, el panel deslizante; `Ficha.tsx`, el detalle de un domicilio.
+- `src/ui/`: componentes reutilizables. `pantalla.tsx` arma cada pantalla (cabecera, cuerpo, acción fija) y reparte las listas en páginas según el alto; `base.tsx` tiene botones, formularios, estados y diálogos; `iconos.tsx`, un icono por concepto; `Ficha.tsx`, el detalle de un domicilio en computador; `voz.ts`, el dictado.
 - `src/mapa/`: estilo cartográfico, marcadores, rutas y movimiento sobre MapLibre. `direcciones.ts` interpreta y ubica direcciones; `enlaces.ts` lee enlaces de Google Maps.
-- `src/paginas/`: pantallas de cada perfil.
+- `src/paginas/`: pantallas de cada perfil. Las rutas están en `src/App.tsx`.
 - `pruebas/`: `paridad` lanza las mismas acciones al azar contra `motor.ts` y contra las migraciones, en un PostgreSQL local, y exige el mismo resultado. `acceso` prueba la seguridad. El resto cubre reglas, rutas y paradas.
+
+### Una pantalla, un propósito
+
+- En el celular cada tarea es una ruta propia. La barra inferior solo aparece en las pestañas principales, nunca en medio de una tarea.
+- En uso normal ninguna pantalla se desplaza, desde 360 × 640: los formularios van por pasos y las listas, por páginas (`Paginas`). El desplazamiento queda como respaldo con letra ampliada, teclado abierto o pantallas más bajas; no lo ocultes con `overflow: hidden`.
+- En computador la central trabaja con lista, mapa y panel a la vez.
 
 Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
 

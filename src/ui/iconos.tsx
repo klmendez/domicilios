@@ -1,6 +1,6 @@
 // Un icono por concepto en toda la plataforma (Lucide, trazo de 1,75).
 import {
-  Ban, Bell, ChartNoAxesColumn, CircleCheck, CircleDollarSign, CircleX, ClipboardList, Headset, History, House, MapPin, Motorbike, Package, PackageCheck,
+  Ban, Bell, ChartNoAxesColumn, CircleCheck, CircleDollarSign, CircleX, ClipboardList, Headset, History, House, MapPin, Menu, Motorbike, Package, PackageCheck,
   Plus, Receipt, Route, Settings, Store, TriangleAlert, Undo2, User, UserSearch, Wallet, type LucideIcon,
 } from 'lucide-react'
 import type { EstadoDomicilio, Rol } from '../dominio/tipos'
@@ -8,7 +8,7 @@ import type { EstadoDomicilio, Rol } from '../dominio/tipos'
 export const ICONO = {
   inicio: House, solicitudes: ClipboardList, domicilios: Package, moviles: Motorbike, emprendimientos: Store, ubicacion: MapPin, recorridos: Route,
   recaudos: Wallet, liquidaciones: Receipt, notificaciones: Bell, configuracion: Settings, novedades: TriangleAlert, perfil: User,
-  reportes: ChartNoAxesColumn, auditoria: History, solicitar: Plus,
+  reportes: ChartNoAxesColumn, auditoria: History, solicitar: Plus, mas: Menu,
 } satisfies Record<string, LucideIcon>
 
 export const ICONO_ROL: Record<Rol, LucideIcon> = { emprendimiento: Store, movil: Motorbike, central: Headset }
@@ -26,6 +26,12 @@ export const Logo = ({ className = 'size-8' }: { className?: string }) => (
     <path d="M234 156h44v58a8 8 0 0 1-12 7l-10-6-10 6a8 8 0 0 1-12-7Z" fill="#FF8A1F" />
   </svg>
 )
-export const Marca = ({ claro }: { claro?: boolean }) => (
-  <span className={`whitespace-nowrap text-base font-bold tracking-tight ${claro ? 'text-white' : 'text-noche'}`}>DOMI<span className={`ml-1.5 text-xs font-medium tracking-normal ${claro ? 'text-white/70' : 'text-suave'}`}>por AKORA</span></span>
+/** Nombre de la plataforma: el marcador naranja es el punto de la i. */
+export const Marca = ({ grande }: { grande?: boolean }) => (
+  <span className={`inline-block text-azul ${grande ? 'text-[1.75rem]' : 'text-2xl'}`}>
+    <span className="relative block pr-3.5 font-extrabold leading-none tracking-tight">DOMi
+      <svg viewBox="0 0 24 24" aria-hidden className="absolute -top-1.5 right-0 size-4"><path d="M12 23.5C9.500 20.500 3 15 3 9.500a9 9 0 0 1 18 0c0 5.500-6.500 11-9 14Z" fill="#ff8a1f" /><circle cx="12" cy="9.500" r="3.600" fill="#fff" /></svg>
+    </span>
+    <span className="mt-0.5 block text-xs font-medium leading-4 text-suave">por AKORA</span>
+  </span>
 )

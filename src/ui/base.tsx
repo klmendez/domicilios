@@ -1,9 +1,8 @@
-import { ChevronLeft, CircleAlert, Clock, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, CircleAlert, Clock, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
 import {
   createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
 } from 'react'
-import { Link } from 'react-router-dom'
 import type { EstadoDomicilio } from '../dominio/tipos'
 import type { EstadoMovil } from '../dominio/consultas'
 import { ESTADOS, ESTADOS_MOVIL } from './formato'
@@ -17,7 +16,7 @@ export const useEscritorio = () =>
 // ---------------------------------------------------------------- Botones
 type Variante = 'primario' | 'accion' | 'secundario' | 'peligro' | 'texto'
 const VARIANTES: Record<Variante, string> = {
-  primario: 'bg-azul text-white hover:bg-vivo',
+  primario: 'bg-azul text-white hover:bg-[#0f479f]',
   accion: 'bg-azul-claro text-azul hover:bg-azul hover:text-white',
   secundario: 'border border-borde bg-white text-tinta hover:border-control hover:bg-fondo',
   peligro: 'bg-rojo-claro text-rojo-texto hover:bg-rojo hover:text-white',
@@ -42,30 +41,6 @@ export const BotonIcono = ({ icono: Icono, texto, className = '', ...p }: Button
 )
 
 // ------------------------------------------------------------ Composición
-/** Página con desplazamiento propio. En celular las superficies van de borde a borde. */
-export function Pagina({ titulo, detalle, acciones, volver, children, estrecha }: {
-  titulo: ReactNode; detalle?: ReactNode; acciones?: ReactNode; volver?: string; children: ReactNode; estrecha?: boolean
-}) {
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className={`animate-vista px-4 pb-8 pt-4 sm:px-5 lg:px-8 lg:pt-6 ${estrecha ? 'mx-auto max-w-5xl' : 'max-w-[96rem]'}`}>
-        {volver && <Link to={volver} className="-ml-2 mb-1 inline-flex min-h-11 items-center gap-1 rounded-md pr-3 text-sm font-semibold text-azul lg:min-h-9"><ChevronLeft size={18} aria-hidden />Volver</Link>}
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:mb-5">
-          <div className="min-w-0"><h1 className="text-2xl font-semibold leading-8 lg:text-[1.75rem] lg:leading-9">{titulo}</h1>{detalle && <p className="mt-0.5 text-suave">{detalle}</p>}</div>
-          {acciones && <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:flex-1">{acciones}</div>}
-        </header>
-        {children}
-      </div>
-    </div>
-  )
-}
-export const Superficie = ({ titulo, accion, children, className = '' }: { titulo?: ReactNode; accion?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`min-w-0 bg-white px-4 py-4 max-sm:-mx-4 max-sm:border-y max-sm:border-borde sm:rounded-lg sm:px-5 sm:ring-1 sm:ring-borde ${className}`}>
-    {(titulo || accion) && <div className="mb-1 flex min-h-8 items-center justify-between gap-3">{titulo && <h2 className="text-base font-semibold">{titulo}</h2>}{accion}</div>}
-    {children}
-  </section>
-)
-export const Rotulo = ({ children, className = '' }: { children: ReactNode; className?: string }) => <p className={`text-xs font-medium text-suave ${className}`}>{children}</p>
 export function Vacio({ icono: Icono = Inbox, children, accion }: { icono?: LucideIcon; children: ReactNode; accion?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-5 text-center text-suave">
@@ -96,7 +71,8 @@ export const TONO_ESTADO: Record<EstadoDomicilio, Tono> = {
   solicitado: 'naranja', cotizado: 'naranja', aceptado: 'naranja', asignado: 'azul', recogido: 'azul', entregado: 'verde',
   rechazado: 'rojo', cancelado: 'gris', novedad: 'rojo', devolucion_en_curso: 'ambar', devuelto: 'gris',
 }
-export const Estado = ({ de }: { de: EstadoDomicilio }) => <Insignia key={de} tono={TONO_ESTADO[de]} icono={ICONO_ESTADO[de]}>{ESTADOS[de]}</Insignia>
+/** `solo`: sin icono, cuando la fila ya lo muestra. */
+export const Estado = ({ de, solo }: { de: EstadoDomicilio; solo?: boolean }) => <Insignia key={de} tono={TONO_ESTADO[de]} icono={solo ? undefined : ICONO_ESTADO[de]}>{ESTADOS[de]}</Insignia>
 const MOVIL: Record<EstadoMovil, [Tono, LucideIcon]> = { disponible: ['azul', Motorbike], ocupado: ['naranja', Motorbike], sin_senal: ['ambar', Clock], desconectado: ['gris', WifiOff] }
 /** Mismos colores que en el mapa: con servicios es naranja aunque aún tenga cupo. */
 export function EstadoDeMovil({ de, activos }: { de: EstadoMovil; activos: number }) {
@@ -122,9 +98,11 @@ export function Campo({ etiqueta, ayuda, error, children }: Comun & { children: 
   )
 }
 type Entrada = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>
-/** `validar` se comprueba al salir del campo y luego mientras se corrige. */
+/** `validar` se comprueba al salir del campo o al dejar de escribir, y luego mientras se corrige. */
 export function Texto({ etiqueta, ayuda, valor, alCambiar, validar, onBlur, ...p }: Omit<Comun, 'error'> & Entrada & { valor: string; alCambiar: (v: string) => void; validar?: (v: string) => string | false }) {
   const [tocado, setTocado] = useState(false)
+  // El botón de continuar puede estar apagado por este campo: hay que decir por qué sin esperar a que se salga de él.
+  useEffect(() => { if (tocado || !valor || !validar) return; const t = setTimeout(() => setTocado(true), 1200); return () => clearTimeout(t) }, [valor, tocado])
   const error = tocado ? (validar?.(valor) || undefined) : undefined
   return (
     <Campo etiqueta={etiqueta} ayuda={ayuda} error={error}>
@@ -157,16 +135,17 @@ export function Lista<T extends string>({ etiqueta, ayuda, error, valor, alCambi
   )
 }
 /** Pocas opciones a la vista: se elige con un toque. */
-export function Opciones<T extends string>({ etiqueta, valor, alCambiar, opciones, columnas }: {
-  etiqueta: string; valor: T; alCambiar: (v: T) => void; opciones: { v: T; t: string; detalle?: string; icono?: LucideIcon }[]; columnas?: boolean
+export function Opciones<T extends string>({ etiqueta, valor, alCambiar, opciones, columnas: enColumnas, fila }: {
+  etiqueta: string; valor: T; alCambiar: (v: T) => void; opciones: { v: T; t: string; detalle?: string; icono?: LucideIcon }[]; columnas?: boolean; fila?: boolean
 }) {
+  const columnas = enColumnas || fila
   const nombre = useId()
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1.5 text-sm font-medium">{etiqueta}</legend>
-      <div className={`grid gap-2 ${columnas ? 'grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]' : ''}`}>
+      <div className={`gap-2 ${fila ? 'flex *:flex-1 *:gap-1! *:px-1!' : columnas ? `grid ${opciones.length === 4 ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]'}` : 'grid'}`}>
         {opciones.map(({ v, t, detalle, icono: Icono }) => (
-          <label key={v} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-vivo ${columnas ? 'justify-center text-center' : ''} ${v === valor ? 'border-azul bg-azul-claro text-azul' : 'border-borde bg-white hover:border-control'}`}>
+          <label key={v} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-vivo ${columnas ? 'justify-center px-1.5! text-center' : ''} ${v === valor ? 'border-azul bg-azul-claro text-azul' : 'border-borde bg-white hover:border-control'}`}>
             <input type="radio" name={nombre} checked={v === valor} onChange={() => alCambiar(v)} className="sr-only" />
             {Icono && <Icono size={18} strokeWidth={1.9} className="shrink-0" aria-hidden />}
             <span className="min-w-0"><span className="block text-sm font-semibold">{t}</span>{detalle && <span className="block truncate text-sm text-suave">{detalle}</span>}</span>
@@ -207,6 +186,25 @@ export function Segmentos<T extends string>({ etiqueta, valor, alCambiar, opcion
   )
 }
 
+/** Formulario por pasos en el celular; en computador cabe entero. Cada paso valida solo lo suyo. */
+export function FormPasos({ pasos, enviar, alEnviar, impedido, variante }: { pasos: ReactNode[]; enviar: string; alEnviar: () => unknown; impedido?: boolean; variante?: Variante }) {
+  const escritorio = useEscritorio()
+  const [paso, setPaso] = useState(0)
+  const ultimo = escritorio || paso === pasos.length - 1
+  return (
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (ultimo) void alEnviar(); else setPaso(paso + 1) }}>
+      {!escritorio && pasos.length > 1 && (
+        <div className="-mt-3 -mb-1 flex min-h-11 items-center justify-between gap-3">
+          <p className="text-sm font-medium text-suave">Paso {paso + 1} de {pasos.length}</p>
+          {paso > 0 && <Boton variante="texto" className="-mr-2" onClick={() => setPaso(paso - 1)}>Paso anterior</Boton>}
+        </div>
+      )}
+      <div key={escritorio ? 'todo' : paso} className="grid animate-vista gap-4">{escritorio ? pasos : pasos[paso]}</div>
+      <Boton type="submit" variante={ultimo ? variante : 'primario'} disabled={ultimo && impedido}>{ultimo ? enviar : 'Continuar'}</Boton>
+    </form>
+  )
+}
+
 // ---------------------------------------------------------------- Diálogos
 /** Dentro de un panel contextual, los formularios se abren en el mismo lugar en vez de tapar la pantalla. */
 export const Incrustado = createContext(false)
@@ -214,11 +212,13 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
   const enPanel = useContext(Incrustado)
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const montado = useRef(false)
   useEffect(() => {
     if (enPanel) return
     const d = ref.current!
     d.showModal()
-    return () => d.close()
+    montado.current = true
+    return () => { montado.current = false; d.close() }
   }, [enPanel])
   if (enPanel)
     return (
@@ -228,13 +228,14 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
       </section>
     )
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); alCerrar() }}
-      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none animate-hoja overflow-y-auto overscroll-contain rounded-t-xl bg-white pb-[env(safe-area-inset-bottom)] shadow-hoja sm:m-auto sm:w-[34rem] sm:animate-sube sm:rounded-xl">
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-borde bg-white py-2 pl-5 pr-3">
-        <h2 id={id} className="text-lg font-semibold leading-6">{titulo}</h2>
-        <BotonIcono icono={X} texto="Cerrar" onClick={alCerrar} />
+    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); alCerrar() }} onClose={() => { if (montado.current) alCerrar() }}
+      className="m-0 h-dvh max-h-none w-full max-w-none animate-avanza flex-col overflow-hidden bg-fondo pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] open:flex lg:m-auto lg:h-fit lg:max-h-[92dvh] lg:w-[34rem] lg:animate-modal lg:rounded-lg lg:bg-white lg:shadow-hoja">
+      <div className="flex shrink-0 items-center gap-2 px-4 py-1.5 lg:justify-between lg:border-b lg:border-borde lg:py-2 lg:pl-5 lg:pr-3">
+        <BotonIcono icono={ArrowLeft} texto="Volver" onClick={alCerrar} className="-ml-2.5 lg:hidden" />
+        <h2 id={id} className="min-w-0 truncate text-lg font-bold leading-6 tracking-tight">{titulo}</h2>
+        <BotonIcono icono={X} texto="Cerrar" onClick={alCerrar} className="max-lg:hidden" />
       </div>
-      <div className="p-5">{children}</div>
+      <div className="dialogo-cuerpo min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 pt-3 lg:p-5">{children}</div>
     </dialog>
   )
 }
@@ -258,17 +259,5 @@ export function Tabla({ columnas, filas, total }: { columnas: { t: string; num?:
       <thead className="max-md:sr-only"><tr>{columnas.map((c) => <th key={c.t} scope="col" className={`whitespace-nowrap pb-2 pr-4 text-xs font-medium text-suave last:pr-0 ${c.num ? 'text-right' : ''}`}>{c.t}</th>)}</tr></thead>
       <tbody className="max-md:block">{filas.map((f) => fila(f.id, f.celdas))}{total && fila('total', total, 'font-semibold')}</tbody>
     </table>
-  )
-}
-export function Desplegable({ titulo, abierto, children }: { titulo: ReactNode; abierto?: boolean; children: ReactNode }) {
-  const [ver, setVer] = useState(!!abierto)
-  const id = useId()
-  return (
-    <section className="border-t border-borde">
-      <h3><button type="button" aria-expanded={ver} aria-controls={id} onClick={() => setVer(!ver)} className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-sm font-semibold">
-        {titulo}<ChevronLeft size={18} aria-hidden className={`text-suave transition-transform duration-250 ${ver ? 'rotate-90' : '-rotate-90'}`} />
-      </button></h3>
-      <div id={id} className={`grid transition-[grid-template-rows] duration-250 ease-natural ${ver ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div className="min-h-0 overflow-hidden" inert={!ver}><div className="pb-4">{children}</div></div></div>
-    </section>
   )
 }

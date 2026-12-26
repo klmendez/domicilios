@@ -31,10 +31,12 @@ export interface PropsMapa {
   alElegir?: (id: string) => void
   /** Si se tocó uno de los `lugares`, llega su nombre y el punto es el suyo. */
   alTocar?: (p: { lat: number; lng: number; lugar?: string }) => void
+  /** La persona arrastró el mapa: llega el punto que quedó en el centro. */
+  alCentrar?: (p: { lat: number; lng: number }) => void
   /** Comercios y sitios con nombre que se pueden tocar. */
   lugares?: Lugar[]
   /** Cada foco nuevo lleva el mapa a ese punto. */
-  foco?: { lat: number; lng: number; zoom: number }
+  foco?: { lat: number; lng: number; zoom?: number }
   /** Al cambiar, el mapa vuelve a encuadrar. Por defecto, el conjunto de marcas. */
   encuadre?: string
   margen?: Margen
@@ -43,6 +45,8 @@ export interface PropsMapa {
   /** Dentro de una página con desplazamiento: exige dos dedos o Ctrl para mover. */
   incrustado?: boolean
   creditosArriba?: boolean
+  /** Mapa pequeño, sin botones encima. */
+  sinControles?: boolean
   /** Fija el estilo y oculta el selector de día y noche. */
   tema?: 'dia' | 'noche'
   etiqueta: string

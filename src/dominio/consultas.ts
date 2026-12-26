@@ -2,7 +2,7 @@
 // y a la función pública de seguimiento; aquí definen qué recibe cada pantalla.
 import type {
   Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, Punto,
-  ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona, QuienPaga,
+  QuienPaga, ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona,
 } from './tipos'
 
 export const UBICACION_VIGENTE_MS = 60_000
@@ -171,7 +171,12 @@ export interface VistaPublica {
   ubicacion: Ubicacion | null
   movil: string | null
   recepcionConfirmada: boolean
+  /** Lo que le corresponde pagar a quien recibe, antes y después de abonos. */
+  cobro: { producto: number; domicilio: number; pagado: number }
+  /** Pasos cumplidos, sin detalles internos ni nombres. */
+  hitos: { titulo: string; fecha: number }[]
 }
+const HITOS_PUBLICOS = ['Solicitado', 'Asignado', 'Recogido', 'Entregado', 'Cancelado']
 
 /** Seguimiento por enlace: devuelve solo datos mínimos, o null si el enlace no es válido. */
 export function vistaPublica(db: Db, token: string, ahora: number): VistaPublica | null {
@@ -180,18 +185,24 @@ export function vistaPublica(db: Db, token: string, ahora: number): VistaPublica
   const asignacion = asignacionVigente(db, d.id)
   const movil = asignacion && db.moviles.find((m) => m.id === asignacion.movilId)
   const enCamino = d.estado === 'recogido'
+  const saldo = saldoDestinatario(db, d.id)
+  const suyos = cargosDestinatario(db, d.id)
+  const total = suyos.reduce((s, c) => s + c.importe, 0)
+  const producto = suyos.filter((c) => c.concepto === 'producto').reduce((s, c) => s + c.importe, 0)
   return {
     codigo: d.codigo,
     negocio: db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre,
     telefonoNegocio: db.usuarios.find((u) => u.id === d.emprendimientoId)!.telefono,
     telefonoCentral: db.usuarios.find((u) => u.rol === 'central' && u.subrol === 'despacho')?.telefono ?? '',
     estado: d.estado,
-    saldo: saldoDestinatario(db, d.id),
+    saldo,
     entrega: d.entrega,
     codigoEntrega: enCamino || d.estado === 'asignado' ? d.codigoEntrega : null,
     ubicacion: enCamino ? (movil?.ubicacion ?? null) : null,
     movil: movil ? `Móvil ${movil.codigo}` : null,
     recepcionConfirmada: !!d.recepcionConfirmada,
+    cobro: { producto, domicilio: total - producto, pagado: total - saldo },
+    hitos: db.eventos.filter((e) => e.domicilioId === d.id && HITOS_PUBLICOS.includes(e.titulo)).map((e) => ({ titulo: e.titulo, fecha: e.fecha })),
   }
 }
 

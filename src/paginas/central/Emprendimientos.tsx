@@ -1,47 +1,57 @@
 import { useState } from 'react'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { saldoContraparte, tienePermiso } from '../../dominio/consultas'
 import type { Emprendimiento } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
-import { Boton, Casilla, Dialogo, Dinero, Lista, Pagina, Superficie, Telefono, Texto } from '../../ui/base'
-import { textoSaldo } from '../../ui/Cuentas'
+import { Boton, Casilla, Datos, Dialogo, Dinero, Lista, Telefono, Texto } from '../../ui/base'
 import { BotonesCuenta, InsigniaCuenta } from '../../ui/EstadoCuenta'
 import { diaLocal, pesos } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
+import { Buscar, Filtrar } from '../../ui/ListaDomicilios'
+import { Acciones, Avatar, Fila, Filas, Paginas, Pantalla } from '../../ui/pantalla'
 
-export function Emprendimientos() {
-  const { db, usuario, ahora, hacer } = useCuenta()
-  const [editando, setEditando] = useState<Emprendimiento | null>(null)
-  const periodo = diaLocal(ahora).slice(0, 7)
+export const Emprendimientos = ({ volver }: { volver?: string }) => <Routes><Route index element={<Directorio volver={volver} />} /><Route path=":id" element={<Perfil />} /></Routes>
+
+function Directorio({ volver }: { volver?: string }) {
+  const { db } = useCuenta()
+  const [q, setQ] = useState('')
+  const [ver, setVer] = useState('')
+  const lista = db.emprendimientos.map((e) => ({ e, u: db.usuarios.find((x) => x.id === e.id)! }))
+    .filter(({ e, u }) => `${e.nombre} ${u.nombre} ${u.telefono}`.toLowerCase().includes(q.trim().toLowerCase()) && (!ver || u.estado === ver))
+    .sort((a, b) => Number(b.u.estado === 'pendiente') - Number(a.u.estado === 'pendiente') || a.e.nombre.localeCompare(b.e.nombre, 'es'))
   return (
-    <Pagina titulo="Emprendimientos">
-      <Superficie>
-        <ul className="divide-y divide-borde">
-          {db.emprendimientos.map((e) => {
-            const u = db.usuarios.find((x) => x.id === e.id)!
-            const saldo = saldoContraparte(db, 'emprendimiento', e.id)
-            const a = e.acuerdo
-            const cobrada = db.cargos.some((c) => c.emprendimientoId === e.id && c.concepto === 'mensualidad' && c.periodo === periodo)
-            return (
-              <li key={e.id} data-negocio={e.nombre} className="grid items-start gap-x-8 gap-y-3 py-4 first:pt-1 last:pb-1 md:grid-cols-2 xl:grid-cols-[20rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                <div className="flex gap-3">
-                  <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-azul-claro text-azul"><ICONO.emprendimientos size={20} strokeWidth={1.8} /></span>
-                  <div className="min-w-0"><h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">{e.nombre} <InsigniaCuenta u={u} /></h2><p className="text-sm text-suave">{e.punto.direccion}</p><p className="text-sm"><Telefono n={u.telefono} /></p></div>
-                </div>
-                <div className="text-sm"><p className="text-suave">{textoSaldo(saldo, e.nombre)}</p>{saldo !== 0 && <p className="importe text-xl">{pesos(Math.abs(saldo))}</p>}</div>
-                <div className="text-sm"><p>{db.domicilios.filter((d) => d.emprendimientoId === e.id).length} domicilios</p>
-                  <p className="text-suave">Acuerdo: {a?.activo ? [a.mensualidad && `mensualidad de ${pesos(a.mensualidad)}`, a.comisionPct && `comisión del ${a.comisionPct} % sobre el ${a.baseComision}`].filter(Boolean).join(' y ') : 'sin cobros activos'}</p></div>
-                <div className="flex flex-wrap gap-2 empty:hidden xl:justify-end">
-                  <BotonesCuenta u={u} />
-                  {u.estado === 'aprobada' && tienePermiso(usuario, 'configuracion') && <Boton variante="secundario" onClick={() => setEditando(e)}>Editar acuerdo</Boton>}
-                  {a?.activo && !!a.mensualidad && tienePermiso(usuario, 'caja') && <Boton variante="secundario" disabled={cobrada} onClick={() => hacer('cobrarMensualidad', { emprendimientoId: e.id, periodo }, 'Mensualidad cobrada.')}>{cobrada ? `Mensualidad ${periodo} cobrada` : `Cobrar mensualidad ${periodo}`}</Boton>}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      </Superficie>
-      {editando && <FormAcuerdo e={editando} alCerrar={() => setEditando(null)} />}
-    </Pagina>
+    <Pantalla titulo="Emprendimientos" volver={volver}>
+      <div className="flex gap-2"><Buscar etiqueta="Buscar un negocio" valor={q} alCambiar={setQ} /><Filtrar etiqueta="Estado de la cuenta" className="w-32" valor={ver} alCambiar={setVer} opciones={{ '': 'Todos', pendiente: 'Pendientes', aprobada: 'Aprobados', suspendida: 'Suspendidos' }} /></div>
+      <Paginas items={lista} clave={q + ver} etiqueta="Emprendimientos" icono={ICONO.emprendimientos} vacio="Ningún negocio coincide." llave={(x) => x.e.id}>
+        {({ e, u }) => <div data-negocio={e.nombre} className="grid"><Fila a={`/emprendimientos/${e.id}`} antes={<Avatar nombre={e.nombre} />} titulo={e.nombre} detalle={e.punto.direccion} despues={<InsigniaCuenta u={u} />} /></div>}
+      </Paginas>
+    </Pantalla>
+  )
+}
+
+function Perfil() {
+  const { id } = useParams()
+  const { db, usuario, ahora, hacer } = useCuenta()
+  const [editando, setEditando] = useState(false)
+  const e = db.emprendimientos.find((x) => x.id === id)
+  if (!e) return <Navigate to="/emprendimientos" replace />
+  const u = db.usuarios.find((x) => x.id === e.id)!
+  const a = e.acuerdo
+  const saldo = saldoContraparte(db, 'emprendimiento', e.id)
+  const periodo = diaLocal(ahora).slice(0, 7)
+  const cobrada = db.cargos.some((c) => c.emprendimientoId === e.id && c.concepto === 'mensualidad' && c.periodo === periodo)
+  const acuerdo = !a?.activo ? 'Sin cobros fijos' : [a.mensualidad && `${pesos(a.mensualidad)} al mes`, a.comisionPct && `${a.comisionPct.toLocaleString('es-CO')} % del ${a.baseComision}`].filter(Boolean).join(' · ') || 'Sin valores'
+  const editable = u.estado === 'aprobada' && tienePermiso(usuario, 'configuracion')
+  return (
+    <Pantalla titulo={e.nombre} volver="/emprendimientos" acciones={<InsigniaCuenta u={u} />} pie={tienePermiso(usuario, 'cuentas') && <Acciones><BotonesCuenta u={u} /></Acciones>}>
+      <Datos filas={[['Responsable', u.nombre], ['Teléfono', <Telefono n={u.telefono} />], ['Correo', u.correo], ['Dirección', e.punto.direccion], ['Pedidos', String(db.domicilios.filter((d) => d.emprendimientoId === e.id).length)]]} />
+      <Filas etiqueta="Más del negocio">
+        <Fila alTocar={editable ? () => setEditando(true) : undefined} etiqueta={editable ? 'Editar acuerdo' : undefined} icono={ICONO.liquidaciones} titulo="Comisión y mensualidad" detalle={acuerdo} />
+        {a?.activo && !!a.mensualidad && tienePermiso(usuario, 'caja') && <Fila alTocar={cobrada ? undefined : () => void hacer('cobrarMensualidad', { emprendimientoId: e.id, periodo }, 'Mensualidad cobrada.')} icono={ICONO.reportes} titulo={cobrada ? `Mensualidad ${periodo} cobrada` : `Cobrar mensualidad ${periodo}`} />}
+        {tienePermiso(usuario, 'caja') && <Fila a={`/saldo/emprendimiento/${e.id}`} icono={ICONO.recaudos} titulo="Cuenta" detalle={saldo ? (saldo > 0 ? 'Debe a la central' : 'La central le debe') : 'Al día'} despues={<span className="font-semibold tabular-nums">{pesos(Math.abs(saldo))}</span>} />}
+      </Filas>
+      {editando && <FormAcuerdo e={e} alCerrar={() => setEditando(false)} />}
+    </Pantalla>
   )
 }
 

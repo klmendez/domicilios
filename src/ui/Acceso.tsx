@@ -1,11 +1,13 @@
 // Usuario y contraseña. Solo se usa con servidor: la demo no pide credenciales.
-import { KeyRound, WandSparkles } from 'lucide-react'
-import { useState } from 'react'
+import { KeyRound, Plus, WandSparkles } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import type { Subrol, Usuario } from '../dominio/tipos'
-import { cambiarMiClave, crearCuentaCentral, restablecerClave } from '../datos/servidor'
+import { cambiarMiClave, conServidor, crearCuentaCentral, restablecerClave } from '../datos/servidor'
 import { useCuenta } from '../datos/sesion'
-import { Boton, Dialogo, Insignia, Lista, Superficie, Texto } from './base'
+import { Boton, Datos, Dialogo, FormPasos, Insignia, Lista, Texto } from './base'
 import { SUBROLES } from './formato'
+import { Buscar, Filtrar } from './ListaDomicilios'
+import { Avatar, Fila, Paginas } from './pantalla'
 
 const MINIMO = 6
 const errorClave = (v: string) => v.length < MINIMO && `Escribe al menos ${MINIMO} caracteres.`
@@ -69,43 +71,51 @@ export function NuevaCuentaCentral({ alCerrar }: { alCerrar: () => void }) {
   const campo = (k: keyof typeof f) => ({ valor: f[k], alCambiar: (v: string) => setF({ ...f, [k]: v }), required: true, autoComplete: 'off' })
   return (
     <Dialogo titulo="Agregar persona a la central" alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (await intentar(() => crearCuentaCentral({ ...f, ...acceso, subrol }), 'Cuenta creada.')) alCerrar() }}>
-        <Texto etiqueta="Nombre" {...campo('nombre')} />
-        <div className="grid gap-4 sm:grid-cols-2"><Texto etiqueta="Correo" type="email" {...campo('correo')} /><Texto etiqueta="Teléfono" type="tel" {...campo('telefono')} /></div>
-        <Lista etiqueta="Permisos" valor={subrol} alCambiar={setSubrol} opciones={SUBROLES} />
-        <CamposAcceso {...acceso} alCambiar={setAcceso} />
-        <Boton type="submit">Crear cuenta</Boton>
-      </form>
+      <FormPasos enviar="Crear cuenta" alEnviar={async () => { if (await intentar(() => crearCuentaCentral({ ...f, ...acceso, subrol }), 'Cuenta creada.')) alCerrar() }} pasos={[
+        <Fragment key="1"><Texto etiqueta="Nombre" {...campo('nombre')} /><Texto etiqueta="Correo" type="email" {...campo('correo')} /><Texto etiqueta="Teléfono" type="tel" {...campo('telefono')} /></Fragment>,
+        <Fragment key="2"><Lista etiqueta="Permisos" valor={subrol} alCambiar={setSubrol} opciones={SUBROLES} /><CamposAcceso {...acceso} alCambiar={setAcceso} /></Fragment>,
+      ]} />
     </Dialogo>
   )
 }
 
 const PERFIL = (u: Usuario) => (u.rol === 'central' ? SUBROLES[u.subrol!] : u.rol === 'movil' ? 'Domiciliario' : 'Emprendimiento')
-/** Todas las cuentas en un solo sitio: la administración pone la contraseña de cualquiera. */
-export function Contrasenas() {
+/** Todas las cuentas en un solo sitio: la administración pone la contraseña y los permisos de cualquiera. */
+export function Usuarios() {
   const { db, usuario } = useCuenta()
   const [texto, setTexto] = useState('')
-  const [abierta, setAbierta] = useState<Usuario | null>(null)
+  const [rol, setRol] = useState('')
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const [nueva, setNueva] = useState(false)
   const orden = { central: 0, emprendimiento: 1, movil: 2 }
-  const cuentas = db.usuarios.filter((u) => u.estado !== 'rechazada').sort((a, b) => orden[a.rol] - orden[b.rol] || a.nombre.localeCompare(b.nombre, 'es'))
   const q = texto.trim().toLowerCase()
-  const lista = cuentas.filter((u) => `${u.nombre} ${u.usuario} ${PERFIL(u)}`.toLowerCase().includes(q))
+  const lista = db.usuarios.filter((u) => u.estado !== 'rechazada' && (conServidor || u.rol === 'central') && (!rol || u.rol === rol) && `${u.nombre} ${u.usuario ?? ''} ${PERFIL(u)}`.toLowerCase().includes(q))
+    .sort((a, b) => orden[a.rol] - orden[b.rol] || a.nombre.localeCompare(b.nombre, 'es'))
+  const u = abierta && db.usuarios.find((x) => x.id === abierta)
   return (
-    <Superficie titulo="Usuarios y contraseñas">
-      {cuentas.length > 8 && <div className="mb-2"><Texto etiqueta="Buscar una cuenta" type="search" valor={texto} alCambiar={setTexto} /></div>}
-      <ul className="divide-y divide-borde">
-        {lista.map((u) => (
-          <li key={u.id} className="flex items-center justify-between gap-3 py-2">
-            <div className="min-w-0">
-              <p className="truncate font-semibold">{u.usuario} {u.id === usuario.id && <Insignia tono="azul">Tu cuenta</Insignia>}</p>
-              <p className="truncate text-sm text-suave">{u.nombre} · {PERFIL(u)}</p>
-            </div>
-            <Boton variante="secundario" icono={KeyRound} onClick={() => setAbierta(u)} aria-label={`Cambiar la contraseña de ${u.usuario}`}>Cambiar</Boton>
-          </li>
-        ))}
-      </ul>
-      {!lista.length && <p className="py-3 text-suave">Ninguna cuenta coincide.</p>}
-      {abierta && (abierta.id === usuario.id ? <CambiarMiClave alCerrar={() => setAbierta(null)} /> : <RestablecerClave u={abierta} alCerrar={() => setAbierta(null)} />)}
-    </Superficie>
+    <>
+      {conServidor && <div className="flex gap-2"><Buscar etiqueta="Buscar una cuenta" valor={texto} alCambiar={setTexto} /><Filtrar etiqueta="Perfil" className="w-32" valor={rol} alCambiar={setRol} opciones={{ '': 'Todos', central: 'Central', emprendimiento: 'Negocios', movil: 'Móviles' }} /></div>}
+      <Paginas items={lista} clave={q + rol} etiqueta="Cuentas" icono={KeyRound} vacio="Ninguna cuenta coincide." llave={(x) => x.id}>
+        {(x) => <Fila alTocar={() => setAbierta(x.id)} etiqueta={`Administrar ${x.usuario ?? x.nombre}`} antes={<Avatar nombre={x.nombre} />} titulo={x.usuario ?? x.nombre} detalle={x.usuario ? `${x.nombre} · ${PERFIL(x)}` : PERFIL(x)} despues={x.id === usuario.id && <Insignia tono="azul">Tu cuenta</Insignia>} />}
+      </Paginas>
+      {conServidor && <Boton variante="accion" icono={Plus} className="lg:self-start" onClick={() => setNueva(true)}>Agregar persona a la central</Boton>}
+      {nueva && <NuevaCuentaCentral alCerrar={() => setNueva(false)} />}
+      {u && <Administrar u={u} alCerrar={() => setAbierta(null)} />}
+    </>
+  )
+}
+function Administrar({ u, alCerrar }: { u: Usuario; alCerrar: () => void }) {
+  const { usuario, hacer } = useCuenta()
+  const [clave, setClave] = useState(false)
+  if (clave) return u.id === usuario.id ? <CambiarMiClave alCerrar={alCerrar} /> : <RestablecerClave u={u} alCerrar={alCerrar} />
+  return (
+    <Dialogo titulo={u.nombre} alCerrar={alCerrar}>
+      <div className="flex min-h-full flex-col gap-4">
+        <Datos filas={[...(u.usuario ? [['Usuario', u.usuario] as [string, string]] : []), ['Perfil', PERFIL(u)], ['Teléfono', u.telefono]]} />
+        {u.rol === 'central' && <Lista etiqueta="Permisos" valor={u.subrol!} disabled={u.id === usuario.id} ayuda={u.id === usuario.id ? 'No puedes cambiar tus propios permisos.' : undefined}
+          alCambiar={(subrol: Subrol) => void hacer('cambiarSubrol', { usuarioId: u.id, subrol }, 'Permisos actualizados.')} opciones={SUBROLES} />}
+        {conServidor && <Boton icono={KeyRound} className="mt-auto min-h-12 lg:mt-0" onClick={() => setClave(true)}>Cambiar la contraseña</Boton>}
+      </div>
+    </Dialogo>
   )
 }

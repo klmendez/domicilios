@@ -1,5 +1,5 @@
 import { Building2, CircleAlert, CircleCheck, LoaderCircle, LocateFixed, MapPin, MapPinned, Plus, Route, type LucideIcon } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { abrirEnlaceMapa, conServidor } from '../datos/servidor'
 import { distanciaKm } from '../dominio/consultas'
 import { ErrorDominio } from '../dominio/motor'
@@ -8,23 +8,32 @@ import { cargarCiudad, escribir, interpretar, normal, type Ciudad, type Sugerenc
 import { buscarEnlace, enlaceCorto, esDeGoogle, leerCoordenadas, leerEnlace } from '../mapa/enlaces'
 import type { Circulo } from '../mapa/estilo'
 import { Mapa } from '../mapa/Mapa'
-import { Boton, CONTROL, Campo, Opciones } from './base'
+import { Boton, CONTROL, Campo, Lista, Opciones } from './base'
 
 export type PuntoParcial = { direccion: string; lat: number | null; lng: number | null }
 export const PUNTO_VACIO: PuntoParcial = { direccion: '', lat: null, lng: null }
 export const puntoCompleto = (p: PuntoParcial): p is Punto => p.lat !== null && p.lng !== null && !!p.direccion.trim()
 
-interface Props { etiqueta: string; tipo: 'recogida' | 'entrega'; valor: PuntoParcial; alCambiar: (p: PuntoParcial) => void; circulos?: Circulo[] }
+interface Props {
+  etiqueta: string; tipo: 'recogida' | 'entrega'; valor: PuntoParcial; alCambiar: (p: PuntoParcial) => void; circulos?: Circulo[]
+  /** El mapa ocupa el alto que sobre en la pantalla. */
+  flexible?: boolean
+  /** Marcador fijo en el centro: se mueve el mapa, no el marcador. */
+  central?: boolean
+  /** Botón junto al estado, por ejemplo para abrir el mapa completo. */
+  junto?: ReactNode
+}
 
 export function SelectorPunto({ guardadas = [], ...p }: Props & { guardadas?: { id: string; etiqueta: string; direccion: string; lat: number; lng: number }[] }) {
   const { valor, alCambiar, etiqueta } = p
-  const elegida = guardadas.find((g) => g.lat === valor.lat && g.lng === valor.lng && g.direccion === valor.direccion)
+  const elegida = guardadas.find((g) => valor.lat !== null && g.lat === valor.lat && g.lng === valor.lng && g.direccion === valor.direccion)
+  const elegir = (id: string) => { const g = guardadas.find((x) => x.id === id); alCambiar(g ? { direccion: g.direccion, lat: g.lat, lng: g.lng } : PUNTO_VACIO) }
   return (
-    <div className="grid min-w-0 gap-4">
-      {guardadas.length > 0 && (
-        <Opciones etiqueta={etiqueta} valor={elegida?.id ?? ''}
-          alCambiar={(id) => { const g = guardadas.find((x) => x.id === id); alCambiar(g ? { direccion: g.direccion, lat: g.lat, lng: g.lng } : PUNTO_VACIO) }}
-          opciones={[...guardadas.map((g) => ({ v: g.id, t: g.etiqueta, detalle: g.direccion, icono: MapPin })), { v: '', t: 'Otra dirección', icono: Plus }]} />
+    <div className={`min-w-0 gap-3 ${p.flexible ? 'flex grow flex-col *:shrink-0' : 'grid'}`}>
+      {guardadas.length > 0 && (p.flexible && guardadas.length > 2
+        ? <Lista etiqueta={etiqueta} valor={elegida?.id ?? ''} alCambiar={elegir} opciones={[...guardadas.map((g): [string, string] => [g.id, `${g.etiqueta} · ${g.direccion}`]), ['', 'Otra dirección']]} />
+        : <Opciones etiqueta={etiqueta} valor={elegida?.id ?? ''} alCambiar={elegir}
+            opciones={[...guardadas.map((g) => ({ v: g.id, t: g.etiqueta, detalle: g.direccion, icono: MapPin })), { v: '', t: 'Otra dirección', icono: Plus }]} />
       )}
       {!elegida && <Editor {...p} rotulo={guardadas.length ? 'Dirección' : etiqueta} />}
     </div>
@@ -36,7 +45,7 @@ type Origen = 'mano' | 'direccion' | 'lugar' | 'enlace' | 'gps'
 const ICONOS: Record<Sugerencia['clase'], LucideIcon> = { direccion: MapPin, via: Route, lugar: Building2, barrio: MapPinned }
 const completa = (texto: string) => { const d = interpretar(texto); return d?.cruce ? escribir(d) : null }
 
-function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & { rotulo: string }) {
+function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos, flexible, central, junto }: Props & { rotulo: string }) {
   const id = useId()
   const [ciudad, setCiudad] = useState<Ciudad | null>(null)
   const [lista, setLista] = useState<Sugerencia[]>([])
@@ -45,7 +54,7 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
   const [leyendo, setLeyendo] = useState(false)
   const [error, setError] = useState('')
   const [pista, setPista] = useState('')
-  const [foco, setFoco] = useState<{ lat: number; lng: number; zoom: number }>()
+  const [foco, setFoco] = useState<{ lat: number; lng: number; zoom?: number } | undefined>(central && valor.lat !== null ? { lat: valor.lat, lng: valor.lng!, zoom: 16.5 } : undefined)
   const [origen, setOrigen] = useState<Origen>('mano')
   /** Texto con el que se obtuvo el punto: si cambia de verdad, el punto deja de valer. */
   const base = useRef(valor.lat === null ? '' : valor.direccion)
@@ -192,12 +201,12 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
   const escrita = useMemo(() => (ciudad && aMano && completa(valor.direccion) ? ciudad.buscar(valor.direccion) : []), [ciudad, aMano, valor.direccion])
   const lejos = escrita.length === 1 && escrita[0].segura && distanciaKm(escrita[0], { lat: valor.lat!, lng: valor.lng! }) > 0.5 ? escrita[0] : null
 
-  const estado = pista || (valor.lat === null ? 'Toca el mapa para marcar el punto'
+  const estado = pista || (valor.lat === null ? (central ? 'Mueve el mapa hasta el sitio' : 'Toca el mapa para marcar el punto')
     : origen === 'direccion' ? 'Punto aproximado. Toca el mapa si no es ahí' : origen === 'enlace' ? 'Punto tomado de Google Maps' : 'Punto marcado')
   const firme = valor.lat !== null && origen !== 'direccion'
   return (
-    <>
-      <Campo etiqueta={rotulo} error={error || undefined} ayuda={leyendo ? 'Abriendo el enlace…' : 'Escribe la dirección o un lugar, o pega un enlace de Google Maps.'}>
+    <div className={`gap-3 ${flexible ? 'flex grow flex-col *:shrink-0' : 'grid'}`}>
+      <Campo etiqueta={rotulo} error={error || undefined} ayuda={leyendo ? 'Abriendo el enlace…' : 'Dirección, lugar o enlace de Google Maps.'}>
         {(campo, a) => (
           <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cerrar() }}>
             <input {...a} ref={entrada} id={campo} required value={valor.direccion} onChange={(e) => escrito(e.target.value)} onKeyDown={tecla} onFocus={(e) => { if (buscarEnlace(e.target.value)) e.target.select(); else if (valor.lat === null && lista.length) setAbierta(true) }}
@@ -222,21 +231,26 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
           </div>
         )}
       </Campo>
-      <div>
-        <div className="mb-1.5 flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+      <div className={flexible ? 'flex grow flex-col' : ''}>
+        <div className="mb-1.5 flex min-h-11 items-center justify-between gap-2 lg:min-h-9">
           <p role="status" className={`flex min-w-0 items-center gap-1.5 text-sm font-medium ${firme ? 'text-verde-texto' : valor.lat !== null ? 'text-ambar-texto' : ''}`}>
             {valor.lat !== null && (firme ? <CircleCheck size={16} className="shrink-0" aria-hidden /> : <CircleAlert size={16} className="shrink-0" aria-hidden />)}{estado}
           </p>
+          <div className="-mr-2 flex shrink-0">{junto}
           {'geolocation' in navigator && (
-            <Boton variante="texto" icono={LocateFixed} className="-mr-2 shrink-0 px-2!" onClick={() => new Promise<void>((listo) => navigator.geolocation.getCurrentPosition(
+            <Boton variante="texto" icono={LocateFixed} className="shrink-0 px-2!" aria-label="Usar mi ubicación" title="Usar mi ubicación" onClick={() => new Promise<void>((listo) => navigator.geolocation.getCurrentPosition(
               (g) => { const p = { lat: g.coords.latitude, lng: g.coords.longitude }; fijar(p, ultimo.current.direccion.trim() || (ciudad?.describir(p.lat, p.lng) ?? ''), 'gps'); listo() },
               () => { setError('No se pudo obtener tu ubicación. Marca el punto en el mapa.'); listo() }, { enableHighAccuracy: true, timeout: 10_000 }))}>
-              <span className="max-sm:hidden">Usar mi ubicación</span><span className="sm:hidden">Mi ubicación</span>
+              <span className={junto ? 'max-lg:hidden' : ''}>Mi ubicación</span>
             </Boton>
-          )}
+          )}</div>
         </div>
-        <Mapa className="h-72 rounded-md ring-1 ring-borde" incrustado etiqueta={`Mapa: ${etiqueta.toLowerCase()}`} circulos={circulos} encuadre="fijo" foco={foco} lugares={ciudad?.lugares}
-          marcas={valor.lat === null ? [] : [{ id: 'punto', lat: valor.lat, lng: valor.lng!, texto: etiqueta, tipo }]} alTocar={tocado} />
+        <div className={flexible ? 'relative min-h-28 grow' : 'relative h-72'}>
+          <Mapa className="absolute! inset-0 rounded-md ring-1 ring-borde" incrustado={!flexible} sinControles={flexible && !central} etiqueta={`Mapa: ${etiqueta.toLowerCase()}`} circulos={circulos} encuadre="fijo" foco={foco} lugares={ciudad?.lugares}
+            marcas={central || valor.lat === null ? [] : [{ id: 'punto', lat: valor.lat, lng: valor.lng!, texto: etiqueta, tipo }]}
+            alCentrar={central ? tocado : undefined} alTocar={(p) => { tocado(p); if (central) setFoco({ lat: p.lat, lng: p.lng }) }} />
+          {central && <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full text-azul drop-shadow-lg"><MapPin size={44} strokeWidth={1.6} fill="#ff8a1f" stroke="#fff" /></span>}
+        </div>
         {lejos && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-ambar-claro py-1 pl-3 pr-1 text-sm text-ambar-texto">
             <p className="py-1.5">La dirección escrita queda lejos del punto marcado.</p>
@@ -244,6 +258,6 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
           </div>
         )}
       </div>
-    </>
+    </div>
   )
 }

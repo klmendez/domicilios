@@ -2,6 +2,8 @@ import type { EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol
 import type { EstadoMovil } from '../dominio/consultas'
 
 export const pesos = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-CO')}`
+/** Distancia con coma decimal: 2,6 km. */
+export const km = (n: number) => `${n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
 export const fechaHora = (t: number) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 export const fecha = (t: number) => new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })
 

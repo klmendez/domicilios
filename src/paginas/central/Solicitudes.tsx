@@ -1,8 +1,8 @@
 import { useCuenta } from '../../datos/sesion'
-import { Pagina } from '../../ui/base'
-import { BuscadorDomicilios } from '../../ui/Buscador'
+import { BuscadorDomicilios } from '../../ui/ListaDomicilios'
+import { Pantalla } from '../../ui/pantalla'
 
 export function Solicitudes() {
   const { db } = useCuenta()
-  return <Pagina titulo="Solicitudes"><BuscadorDomicilios domicilios={db.domicilios} /></Pagina>
+  return <Pantalla titulo="Solicitudes" ancho="todo"><BuscadorDomicilios domicilios={db.domicilios} /></Pantalla>
 }

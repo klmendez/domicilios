@@ -47,11 +47,19 @@
   --default-transition-timing-function: var(--ease-natural);
 
   --animate-vista: vista 240ms var(--ease-natural);
+  --animate-avanza: avanza 250ms var(--ease-natural);
+  --animate-regresa: regresa 250ms var(--ease-natural);
+  --animate-surge: surge 300ms var(--ease-natural);
+  --animate-modal: modal 200ms var(--ease-natural);
   --animate-panel: panel 300ms var(--ease-natural);
-  --animate-hoja: hoja 320ms var(--ease-natural);
+  --animate-hoja: hoja 300ms var(--ease-natural);
   --animate-sube: sube 220ms var(--ease-natural);
   --animate-brillo: brillo 1.4s ease-in-out infinite;
   @keyframes vista { from { opacity: 0; } }
+  @keyframes avanza { from { opacity: 0; transform: translateX(36px); } }
+  @keyframes regresa { from { opacity: 0; transform: translateX(-36px); } }
+  @keyframes surge { from { opacity: 0; transform: scale(0.7); } }
+  @keyframes modal { from { opacity: 0; transform: scale(0.96); } }
   @keyframes panel { from { opacity: 0; transform: translateX(24px); } }
   @keyframes hoja { from { transform: translateY(100%); } }
   @keyframes sube { from { opacity: 0; transform: translateY(8px); } }
@@ -78,6 +86,12 @@
   letter-spacing: -0.02em;
 }
 
+/* En el celular un formulario ocupa toda la pantalla y su acción queda abajo, siempre a la vista. */
+@media (max-width: 63.99rem) {
+  .dialogo-cuerpo > form { display: flex; flex-direction: column; min-height: 100%; }
+  .dialogo-cuerpo > form > button[type='submit'] { position: sticky; bottom: 0; margin-top: auto; min-height: 3rem; font-size: 1rem; box-shadow: 0 0 0 12px var(--color-fondo); }
+}
+
 /* Lo que se llenó solo queda marcado hasta que la persona lo toca. */
 [data-llenado] :is(input:not([type='checkbox'], [type='radio']), label:has(:checked)) { background: var(--color-naranja-claro); border-color: var(--color-naranja); }
 
@@ -99,7 +113,7 @@
 }
 .marcador[data-elegido] { z-index: 5; }
 .marcador:hover .marcador-cuerpo { transform: scale(1.08); }
-.marcador[data-elegido] .marcador-cuerpo { transform: scale(1.22); }
+.marcador[data-elegido] .marcador-cuerpo { transform: scale(1.22); box-shadow: 0 0 0 7px color-mix(in srgb, var(--tono) 22%, transparent), 0 4px 10px rgb(16 24 40 / 0.18); }
 .marcador-rumbo { position: absolute; inset: -9px; transition: transform 400ms var(--ease-natural); }
 .marcador-rumbo::before {
   content: ''; position: absolute; left: 50%; top: 0; translate: -50% 0; border: 6px solid transparent; border-top: 0;
@@ -128,6 +142,10 @@
 .marcador[data-tipo='yo'] { --tono: var(--color-vivo); }
 .marcador[data-tipo='yo'] .marcador-cuerpo { width: 18px; height: 18px; box-shadow: 0 0 0 9px rgb(37 99 235 / 0.2); }
 
+/* Dictado: las barras saltan al reconocer voz y vuelven a su sitio. */
+.onda { animation: onda 620ms var(--ease-natural); }
+@keyframes onda { 30% { scale: 1 1; } }
+
 /* -------------------------------------------------------- Confirmación */
 .trazo { stroke-dasharray: 1; stroke-dashoffset: 0; animation: trazo 420ms 120ms var(--ease-natural) backwards; }
 @keyframes trazo { from { stroke-dashoffset: 1; } }
@@ -138,9 +156,9 @@
 }
 html[data-movimiento='reducido'] :is(*, *::before, *::after, *::backdrop) { transition-duration: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 
-/* Al imprimir con un comprobante abierto, solo sale el comprobante. */
+/* Al imprimir un comprobante, solo sale el comprobante completo. */
 @media print {
-  body:has(dialog[open]) #root > *, body:has(dialog[open]) { visibility: hidden; }
-  dialog[open] { visibility: visible; position: absolute; inset: 0; margin: 0; width: 100%; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; }
-  dialog[open] button { display: none; }
+  body:has(.comprobante) :not(:has(.comprobante), .comprobante, .comprobante *) { display: none !important; }
+  body:has(.comprobante) :has(.comprobante) { display: block; height: auto; overflow: visible; padding: 0; animation: none; }
+  .comprobante { display: block !important; }
 }

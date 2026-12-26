@@ -1,63 +1,53 @@
-import { Link } from 'react-router-dom'
-import { impedimentoMovil, paradas, saldoDestinatario, serviciosActivos, serviciosOfertables } from '../../dominio/consultas'
+import { Bell, MapPinned, PackagePlus, Satellite, Wallet } from 'lucide-react'
+import { bandeja, impedimentoMovil, paradas, saldoDestinatario, serviciosActivos, serviciosOfertables, ubicacionVigente } from '../../dominio/consultas'
 import { useCuenta } from '../../datos/sesion'
 import { useRutaParadas } from '../../mapa/servicios'
-import { Estado, Interruptor, Nota, Pagina, Superficie, Vacio, claseBoton } from '../../ui/base'
-import { pesos } from '../../ui/formato'
+import { Nota, Vacio } from '../../ui/base'
+import { hace, pesos } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
+import { Fila, Filas, Llamado, Pantalla } from '../../ui/pantalla'
 import { useGps } from './gps'
-import { ControlGps, ProximaParada, VERBO } from './piezas'
+import { ControlGps, Disponibilidad, InterruptorDisponible, ProximaParada } from './piezas'
 
 export function Inicio() {
-  const { db, usuario, ahora, hacer, cola } = useCuenta()
+  const { db, usuario, ahora, cola } = useCuenta()
   const { modo, error, primero } = useGps()
   const m = db.moviles.find((x) => x.id === usuario.id)!
   const activos = serviciosActivos(db, usuario.id)
   const lista = paradas(db, usuario.id, primero)
   const { inmediato } = useRutaParadas(lista, m.ubicacion)
   const porCobrar = activos.filter((d) => d.estado !== 'devolucion_en_curso').reduce((s, d) => s + saldoDestinatario(db, d.id), 0)
-  const enEspera = activos.filter((d) => d.estado === 'novedad')
-  const impedimento = impedimentoMovil(db, m, ahora)
   const ofertas = serviciosOfertables(db, usuario).length
+  // Un servicio recién asignado se anuncia hasta que se mira.
+  const nuevo = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida && activos.some((d) => d.id === n.domicilioId && d.estado === 'asignado')).at(-1)
+  const anuncio = nuevo && activos.find((d) => d.id === nuevo.domicilioId)
+  const pendientes = cola.filter((c) => !c.error && c.comando.tipo !== 'enviarUbicacion').length
+  const gps = error ? 'Sin permiso o sin señal de GPS' : modo === 'apagado' ? 'No compartes tu ubicación' : m.ubicacion ? `Ubicación ${hace(m.ubicacion.capturada, ahora)}${ubicacionVigente(m.ubicacion, ahora) ? '' : ', desactualizada'}` : 'Buscando tu ubicación…'
   return (
-    <Pagina estrecha titulo={`Móvil ${m.codigo}`} detalle={`Placa ${m.placa}`}>
-      <div className="grid items-start gap-3 lg:grid-cols-[1.3fr_1fr] lg:gap-5">
-        <div className="grid gap-3 lg:gap-5">
-          <Superficie>
-            <div className="flex items-center justify-between gap-4">
-              <div><p className="text-base font-semibold">{m.disponible ? 'Estás disponible' : 'No estás disponible'}</p><p className="text-sm text-suave">{m.disponible ? 'La central puede asignarte servicios.' : 'Actívate para recibir servicios.'}</p></div>
-              <Interruptor etiqueta="Disponible para recibir servicios" activo={m.disponible} alCambiar={() => hacer('cambiarDisponibilidad', { disponible: !m.disponible }, m.disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
-            </div>
-            {impedimento && impedimento !== 'No está disponible' && <div className="mt-3"><Nota tono="ambar">{impedimento}. {impedimento.startsWith('Alcanzó') ? 'Termina uno para recibir otro.' : <Link to="/perfil" className="font-semibold underline underline-offset-4">Revisar documentos</Link>}</Nota></div>}
-          </Superficie>
-          <Superficie>
-            {lista[0] ? <ProximaParada p={lista[0]} recorrido={inmediato} />
-              : <Vacio icono={ICONO.recorridos} accion={<Link to="/disponibles" className={claseBoton()}>Ver servicios disponibles{ofertas > 0 && ` (${ofertas})`}</Link>}>{enEspera.length ? 'La central está revisando tu novedad. Espera su decisión.' : 'No tienes paradas pendientes.'}</Vacio>}
-          </Superficie>
-          {activos.length > 0 && (
-            <Superficie titulo="Domicilios activos" accion={<Link to="/ruta" className="inline-flex min-h-11 items-center text-sm font-semibold text-azul">Ver ruta</Link>}>
-              <ul className="divide-y divide-borde">
-                {activos.map((d) => (
-                  <li key={d.id}><Link to={`/domicilio/${d.id}`} className="flex min-h-14 items-center justify-between gap-3 py-2">
-                    <span className="min-w-0"><span className="flex items-center gap-2 font-semibold">{d.codigo}<Estado de={d.estado} /></span><span className="block truncate text-sm text-suave">{d.estado === 'recogido' ? d.entrega.direccion : d.recogida.direccion}</span>
-                      {cola.some((c) => !c.error && (c.comando.datos as { domicilioId?: string }).domicilioId === d.id) && <span className="block text-sm font-medium text-ambar-texto">Cambio guardado, por enviar</span>}</span>
-                    <span className="shrink-0 font-semibold tabular-nums">{pesos(saldoDestinatario(db, d.id))}</span>
-                  </Link></li>
-                ))}
-              </ul>
-              <p className="flex justify-between border-t border-borde pt-3 text-sm"><span className="text-suave">Total por cobrar hoy</span><span className="importe text-xl">{pesos(porCobrar)}</span></p>
-            </Superficie>
-          )}
-        </div>
-        {(modo === 'apagado' || error || lista.length === 0) && <Superficie><ControlGps /></Superficie>}
-        {modo !== 'apagado' && !error && lista.length > 0 && (
-          <Superficie titulo="Después" >
-            {lista.length > 1 ? <ol className="grid gap-3">{lista.slice(1).map((p, i) => (
-              <li key={p.id} className="flex gap-3"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-noche text-xs font-bold text-white">{i + 2}</span><p className="min-w-0"><span className="font-medium">{VERBO[p.tipo]} {p.domicilio.codigo}</span><span className="block text-sm text-suave">{p.punto.direccion}</span></p></li>
-            ))}</ol> : <p className="text-sm text-suave">No hay más paradas.</p>}
-          </Superficie>
-        )}
+    <Pantalla inicio titulo={m.disponible ? 'Estás disponible' : 'No estás disponible'} detalle={m.disponible ? 'La central puede asignarte servicios.' : 'Actívate para recibir servicios.'} acciones={<InterruptorDisponible />} ancho="medio">
+      {anuncio ? <Llamado a={`/domicilio/${anuncio.id}`} icono={Bell} accion="Ver" tono="azul">Te asignaron {anuncio.codigo}</Llamado>
+        : pendientes > 0 && <Nota tono="ambar">{pendientes === 1 ? 'Un cambio guardado' : `${pendientes} cambios guardados`}, por enviar.</Nota>}
+      <div className={lista[0] ? 'border-t border-borde pt-3' : 'flex grow flex-col justify-center lg:grow-0'}>
+        {lista[0] ? <ProximaParada p={lista[0]} recorrido={inmediato} />
+          : <Vacio icono={ICONO.recorridos}>{activos.some((d) => d.estado === 'novedad') ? 'La central está revisando tu novedad. Espera su decisión.' : m.disponible ? 'Sin paradas por ahora. Te avisaremos cuando te asignen un servicio.' : 'Actívate para empezar tu jornada.'}</Vacio>}
       </div>
-    </Pagina>
+      <Filas etiqueta="Tu jornada">
+        {activos.length > 0 && <Fila a="/servicios" icono={Wallet} titulo="Por cobrar hoy" detalle={activos.length === 1 ? '1 servicio activo' : `${activos.length} servicios activos`} despues={<span className="importe text-lg">{pesos(porCobrar)}</span>} />}
+        <Fila a="/disponibles" icono={PackagePlus} titulo="Servicios disponibles" despues={<span className="font-semibold tabular-nums text-suave">{ofertas}</span>} />
+        <Fila a="/disponibilidad" icono={modo === 'apagado' || error ? MapPinned : Satellite} titulo="Ubicación" detalle={<span className={modo === 'apagado' || error ? 'font-medium text-ambar-texto' : ''}>{gps}</span>} />
+      </Filas>
+    </Pantalla>
+  )
+}
+
+export function PantallaDisponibilidad() {
+  const { db, usuario, ahora } = useCuenta()
+  const impedimento = impedimentoMovil(db, db.moviles.find((x) => x.id === usuario.id)!, ahora)
+  return (
+    <Pantalla titulo="Disponibilidad" volver="/">
+      <Disponibilidad />
+      {impedimento && impedimento !== 'No está disponible' && <Filas><Fila a={impedimento.startsWith('Alcanzó') ? '/servicios' : '/perfil/documentos'} icono={ICONO.novedades} titulo={<span className="text-ambar-texto">{impedimento}</span>} detalle="No recibirás servicios nuevos" /></Filas>}
+      <div className="border-t border-borde pt-4"><ControlGps /></div>
+    </Pantalla>
   )
 }

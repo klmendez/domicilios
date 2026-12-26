@@ -1,77 +1,116 @@
-import { Check, Link2Off, Phone } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+// Lo que ve quien recibe, con su enlace. Sin registro, sin menú y sin datos de otros pedidos.
+import { Check, CircleCheck, CircleHelp, KeyRound, Link2Off, ListChecks, Phone, Wallet } from 'lucide-react'
+import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { ubicacionVigente, type VistaPublica } from '../dominio/consultas'
 import type { EstadoDomicilio } from '../dominio/tipos'
 import { useSeguimiento } from '../datos/seguimiento'
 import { conServidor } from '../datos/servidor'
 import { useSesion } from '../datos/sesion'
 import { Mapa } from '../mapa/Mapa'
-import type { Marca } from '../mapa/tipos'
+import type { Marca as MarcaMapa } from '../mapa/tipos'
 import { PantallaEstado } from '../ui/Armazon'
 import { Boton, Nota, claseBoton, useEscritorio } from '../ui/base'
-import { ESTADOS, hace, pesos } from '../ui/formato'
-import { Hoja, type Nivel } from '../ui/Hoja'
-import { ICONO, Logo } from '../ui/iconos'
+import { fechaHora, hace, pesos } from '../ui/formato'
+import { ICONO, Marca } from '../ui/iconos'
+import { Acciones, Exito, Fila, Filas, Pantalla, Redondo } from '../ui/pantalla'
 import { Progreso } from '../ui/Trayecto'
 
 const TITULAR: Partial<Record<EstadoDomicilio, string>> = {
-  aceptado: 'Buscamos quién lleve tu pedido', cotizado: 'Tu pedido se está preparando', solicitado: 'Tu pedido se está preparando', asignado: 'Van a recoger tu pedido',
-  recogido: 'Tu pedido va en camino', entregado: 'Tu pedido fue entregado', cancelado: 'Este pedido se canceló', novedad: 'Tu entrega tuvo un contratiempo',
+  aceptado: 'Buscamos quién lo lleve', cotizado: 'Estamos preparando tu pedido', solicitado: 'Estamos preparando tu pedido', asignado: 'Van a recoger tu pedido',
+  recogido: 'Tu pedido va en camino', entregado: 'Pedido entregado', cancelado: 'Este pedido se canceló', novedad: 'Tu entrega tuvo un contratiempo',
 }
+const HITO: Record<string, string> = { Solicitado: 'El negocio pidió el domicilio', Asignado: 'Un domiciliario lo va a recoger', Recogido: 'Salió hacia tu dirección', Entregado: 'Lo entregamos', Cancelado: 'Se canceló' }
 
 export function Seguimiento() {
   const { token = '' } = useParams()
   const { v, conectado, actualizar } = useSeguimiento(token)
+  const { enLinea } = useSesion()
   if (v === undefined) return <p role="status" className="grid h-dvh animate-brillo place-items-center text-suave">{conectado ? 'Buscando tu pedido…' : 'Sin conexión. Se volverá a intentar.'}</p>
-  if (!v) return <div className="h-dvh"><PantallaEstado icono={Link2Off} titulo="Este enlace no está disponible" accion={!conServidor && <Link to="/" className={claseBoton('secundario')}>Volver a la demo</Link>}>Venció, fue revocado o no es correcto. Pide uno nuevo al negocio que te vendió.</PantallaEstado></div>
-  return <Vista v={v} token={token} conectado={conectado} actualizar={actualizar} />
+  if (!v) return <div className="h-dvh"><PantallaEstado icono={Link2Off} titulo="Este enlace ya no funciona" accion={!conServidor && <Link to="/" className={claseBoton('secundario')}>Volver a la demo</Link>}>Venció o fue cambiado por seguridad. Pide uno nuevo al negocio que te vendió.</PantallaEstado></div>
+  return (
+    <main className="h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+      <Partes v={v} token={token} conectado={conectado && enLinea} actualizar={actualizar} />
+    </main>
+  )
 }
+interface P { v: VistaPublica; token: string; conectado: boolean; actualizar: () => void }
 
-function Vista({ v, token, conectado, actualizar }: { v: VistaPublica; token: string; conectado: boolean; actualizar: () => void }) {
-  const { ahora, hacer } = useSesion()
+function Partes(p: P) {
+  const { v, token } = p
+  const { ahora } = useSesion()
   const escritorio = useEscritorio()
-  const [nivel, setNivel] = useState<Nivel>('medio')
-  const [altura, setAltura] = useState(0)
+  const base = `/seguimiento/${token}`
   const vigente = ubicacionVigente(v.ubicacion ?? undefined, ahora)
-  const marcas: Marca[] = [
+  const marcas: MarcaMapa[] = [
     { id: 'entrega', tipo: 'entrega', lat: v.entrega.lat, lng: v.entrega.lng, texto: 'Tu dirección', rotulo: 'Tu dirección' },
     ...(v.ubicacion ? [{ id: 'movil', tipo: 'movil' as const, estado: vigente ? 'servicio' as const : 'desactualizado' as const, lat: v.ubicacion.lat, lng: v.ubicacion.lng, capturada: v.ubicacion.capturada,
       rumbo: vigente ? v.ubicacion.rumbo : undefined, rotulo: vigente ? v.movil! : hace(v.ubicacion.capturada, ahora), texto: `${v.movil}, ${hace(v.ubicacion.capturada, ahora)}` }] : []),
   ]
-  const contenido = (
-    <div className="grid gap-4 px-4 pb-6 sm:px-5 lg:px-8">
-      <div>
-        <h1 className="text-[1.375rem] font-semibold leading-7 lg:text-[1.75rem] lg:leading-9">{TITULAR[v.estado] ?? 'Tu pedido tuvo un cambio'}</h1>
-        <p className="mt-0.5 text-sm text-suave">{v.codigo} · {ESTADOS[v.estado]} · de {v.negocio}</p>
-      </div>
+  const mapa = <Mapa etiqueta="Ubicación de tu pedido" className="absolute! inset-0" marcas={marcas} seguible={v.ubicacion ? 'movil' : undefined} />
+  const rutas = (
+    <Routes>
+      <Route index element={<Estado {...p} base={base} vigente={vigente} mapa={escritorio ? null : mapa} />} />
+      <Route path="cobro" element={(
+        <Pantalla titulo="Lo que pagas" volver={base} ancho="medio">
+          <dl className="divide-y divide-borde border-y border-borde">
+            {([['Producto', v.cobro.producto], ['Domicilio', v.cobro.domicilio], ['Ya pagaste', -v.cobro.pagado]] as [string, number][]).map(([t, x]) => <div key={t} className="flex min-h-13 items-center justify-between"><dt className="text-suave">{t}</dt><dd className="font-semibold tabular-nums">{pesos(x)}</dd></div>)}
+            <div className="flex min-h-16 items-center justify-between"><dt className="font-bold">{v.saldo ? 'Pagas al recibir' : 'No debes nada'}</dt><dd className="importe text-[1.75rem]">{pesos(v.saldo)}</dd></div>
+          </dl>
+          {v.cobro.domicilio === 0 && v.estado !== 'entregado' && <Nota>El valor del domicilio lo asume el negocio o aún no está definido.</Nota>}
+        </Pantalla>)} />
+      <Route path="progreso" element={(
+        <Pantalla titulo="Progreso" volver={base} ancho="medio">
+          <ol className="ml-2.5 border-l-2 border-borde">
+            {v.hitos.map((h, i) => <li key={h.titulo + h.fecha} className="relative pb-5 pl-6 last:pb-0"><span aria-hidden className={`absolute -left-[11px] top-0 grid size-5 place-items-center rounded-full text-white ring-4 ring-fondo ${i === v.hitos.length - 1 && v.estado !== 'entregado' ? 'bg-naranja' : 'bg-verde'}`}><Check size={12} strokeWidth={3} /></span><p className="font-semibold leading-5">{HITO[h.titulo] ?? h.titulo}</p><p className="text-sm text-suave">{fechaHora(h.fecha)}</p></li>)}
+          </ol>
+        </Pantalla>)} />
+      <Route path="recibir" element={<Recibir {...p} base={base} />} />
+      <Route path="ayuda" element={(
+        <Pantalla titulo="Ayuda" volver={base} encabezado="¿Con quién quieres hablar?" ancho="medio">
+          <Filas>
+            {v.telefonoCentral && <Fila a={`tel:${v.telefonoCentral.replace(/\s/g, '')}`} externo antes={<Redondo icono={Phone} />} titulo="La central" detalle="Demoras o problemas al recibir" etiqueta="Llamar a la central" />}
+            {v.telefonoNegocio && <Fila a={`tel:${v.telefonoNegocio.replace(/\s/g, '')}`} externo antes={<Redondo icono={ICONO.emprendimientos} />} titulo={v.negocio} detalle="El producto, el precio o un cambio" etiqueta="Llamar al negocio" />}
+          </Filas>
+          <p className="text-sm text-suave">Ten a mano el código {v.codigo}.</p>
+        </Pantalla>)} />
+      <Route path="*" element={<Navigate to={base} replace />} />
+    </Routes>
+  )
+  return escritorio ? <div className="flex h-full"><div className="flex w-[27rem] shrink-0 flex-col border-r border-borde bg-white"><div className="flex items-start justify-between px-8 pt-6"><Marca />{!conServidor && <Link to="/" className="py-2 text-sm font-medium text-suave hover:text-azul">Volver a la demo</Link>}</div><div className="min-h-0 flex-1">{rutas}</div></div><div className="relative flex-1">{mapa}</div></div> : rutas
+}
+
+function Estado({ v, conectado, base, vigente, mapa }: P & { base: string; vigente: boolean; mapa: React.ReactNode }) {
+  const { ahora } = useSesion()
+  const entregado = v.estado === 'entregado'
+  const recibible = !v.recepcionConfirmada && (v.estado === 'recogido' || entregado)
+  return (
+    <Pantalla titulo={TITULAR[v.estado] ?? 'Tu pedido tuvo un cambio'} detalle={`${v.codigo} · de ${v.negocio}`} acciones={!conServidor && mapa && <Link to="/" className={`${claseBoton('texto')} px-2!`}>Demo</Link>}
+      pie={<Acciones>{recibible && <Link to={`${base}/recibir`} className={claseBoton()}>{entregado ? 'Confirmar que lo recibí' : 'Ya tengo mi pedido'}</Link>}<Link to={`${base}/ayuda`} className={claseBoton('secundario')}><CircleHelp size={18} strokeWidth={1.9} aria-hidden />Ayuda</Link></Acciones>}>
+      {entregado ? <Exito titulo="¡Llegó tu pedido!">{v.recepcionConfirmada ? 'Gracias por confirmar que lo recibiste.' : `${v.negocio} agradece tu compra.`}</Exito> : mapa && <div className="relative -mx-4 -mt-1 min-h-40 grow basis-0">{mapa}</div>}
       <Progreso estado={v.estado} corto />
       {!conectado && <Nota tono="ambar">Sin conexión. Ves los últimos datos recibidos.</Nota>}
       {v.ubicacion ? <p className={`flex items-center gap-2 text-sm font-medium ${vigente ? 'text-azul' : 'text-ambar-texto'}`}><ICONO.moviles size={18} strokeWidth={1.9} aria-hidden />{v.movil} · {vigente ? 'ubicación' : 'última ubicación'} {hace(v.ubicacion.capturada, ahora)}{v.ubicacion.simulada && ' (simulada)'}</p>
         : v.estado === 'recogido' && <Nota tono="ambar">El domiciliario aún no comparte su ubicación.</Nota>}
       {['novedad', 'cancelado', 'devuelto', 'devolucion_en_curso'].includes(v.estado) && <Nota tono="ambar">El negocio te dará más información.</Nota>}
-      <div className="grid grid-cols-2 divide-x divide-borde border-y border-borde py-3">
-        <div><p className="text-xs font-medium text-suave">{v.saldo ? 'Pagas al recibir' : 'Pendiente de pago'}</p><p className="importe text-2xl leading-8">{pesos(v.saldo)}</p></div>
-        {v.codigoEntrega && <div className="pl-4"><p className="text-xs font-medium text-suave">Código de entrega</p><p data-codigo className="importe text-2xl leading-8 tracking-[0.12em]!">{v.codigoEntrega}</p></div>}
-      </div>
-      {v.codigoEntrega && <p className="-mt-2 text-sm text-suave">Da el código solo cuando tengas el pedido en tus manos.</p>}
-      {v.recepcionConfirmada ? <Nota tono="verde" icono={Check}>Confirmaste que recibiste el pedido.</Nota>
-        : (v.estado === 'recogido' || v.estado === 'entregado') && <Boton className="lg:min-h-11" onClick={async () => { await hacer('confirmarRecepcion', { token }, 'Gracias por confirmar.'); actualizar() }}>Confirmar recepción</Boton>}
-      <div className="grid grid-cols-2 gap-2">
-        {[[v.telefonoCentral, 'la central'], [v.telefonoNegocio, 'el negocio']].filter(([t]) => t).map(([t, a]) => (
-          <a key={a} href={`tel:${t.replace(/\s/g, '')}`} className={`${claseBoton('secundario')} px-2! lg:min-h-11`}><Phone size={16} strokeWidth={2} aria-hidden />Llamar a{a === 'el negocio' ? 'l negocio' : ' la central'}</a>
-        ))}
-      </div>
-    </div>
+      <Filas etiqueta="Tu pedido">
+        <Fila a={`${base}/cobro`} icono={Wallet} titulo={v.saldo ? 'Pagas al recibir' : 'No debes nada'} despues={<span className="importe text-lg">{pesos(v.saldo)}</span>} />
+        {v.codigoEntrega && <Fila a={`${base}/recibir`} icono={KeyRound} titulo="Código de entrega" despues={<span data-codigo className="importe text-lg tracking-[0.12em]!">{v.codigoEntrega}</span>} />}
+        <Fila a={`${base}/progreso`} icono={ListChecks} titulo="Progreso" despues={v.hitos.length > 0 && <span className="text-sm text-suave">{fechaHora(v.hitos.at(-1)!.fecha)}</span>} />
+      </Filas>
+    </Pantalla>
   )
-  const marca = <div className="flex items-center gap-2.5"><Logo className="size-8" /><span className="font-bold tracking-tight text-noche">DOMI</span></div>
-  const mapa = <Mapa etiqueta="Ubicación de tu pedido" className="h-full flex-1" marcas={marcas} seguible={v.ubicacion ? 'movil' : undefined} creditosArriba={!escritorio} margen={escritorio ? {} : { bottom: altura }} />
-  if (escritorio)
-    return <div className="flex h-dvh"><main className="flex w-[27rem] shrink-0 flex-col overflow-y-auto border-r border-borde bg-white"><div className="flex items-center justify-between px-8 pb-8 pt-6">{marca}{!conServidor && <Link to="/" className="py-2 text-sm font-medium text-suave hover:text-azul">Volver a la demo</Link>}</div>{contenido}</main>{mapa}</div>
+}
+
+function Recibir({ v, token, actualizar, base }: P & { base: string }) {
+  const { hacer } = useSesion()
+  const puede = !v.recepcionConfirmada && (v.estado === 'recogido' || v.estado === 'entregado')
   return (
-    <main className="relative h-dvh overflow-hidden">
-      {mapa}
-      <Hoja etiqueta="Estado de tu pedido" nivel={nivel} setNivel={setNivel} alAltura={setAltura} bajo={150}>{contenido}<div className="flex items-center justify-between px-4 pb-6">{marca}{!conServidor && <Link to="/" className="inline-flex min-h-11 items-center text-sm font-medium text-suave">Volver a la demo</Link>}</div></Hoja>
-    </main>
+    <Pantalla titulo="Recibir el pedido" volver={base} ancho="medio" pie={puede && <Acciones><Boton icono={CircleCheck} onClick={async () => { await hacer('confirmarRecepcion', { token }); actualizar() }}>Sí, ya lo recibí</Boton></Acciones>}>
+      {v.recepcionConfirmada ? <Exito titulo="Recepción confirmada">Gracias por avisarnos.</Exito> : <>
+        {v.codigoEntrega && <div className="flex grow flex-col items-center justify-center gap-2 text-center"><p className="text-suave">Tu código de entrega</p><p className="importe text-5xl tracking-[0.16em]!">{v.codigoEntrega}</p></div>}
+        <Nota>{v.codigoEntrega ? 'Dale este código al domiciliario solo cuando tengas el pedido en tus manos.' : 'Confirma solo si ya tienes el pedido contigo.'}</Nota>
+        {v.saldo > 0 && <p>Debes pagar <b className="font-semibold">{pesos(v.saldo)}</b> al recibirlo.</p>}
+      </>}
+    </Pantalla>
   )
 }

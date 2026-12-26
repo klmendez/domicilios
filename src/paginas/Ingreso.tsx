@@ -1,95 +1,94 @@
-import { ChevronRight, RotateCcw, UserPlus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import type { Usuario } from '../dominio/tipos'
+import { LogIn, RotateCcw, UserPlus } from 'lucide-react'
+import { useState } from 'react'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import type { Rol, Usuario } from '../dominio/tipos'
 import { restablecerDemo } from '../datos/almacen'
 import { conServidor, iniciarSesion } from '../datos/servidor'
 import { useSesion } from '../datos/sesion'
 import { Mapa } from '../mapa/Mapa'
-import { marcaMovil, type Marca } from '../mapa/tipos'
-import { Boton, Insignia, Texto, useEscritorio } from '../ui/base'
+import { marcaMovil, type Marca as MarcaMapa } from '../mapa/tipos'
+import { Boton, Insignia, Nota, Segmentos, Texto, claseBoton, useEscritorio } from '../ui/base'
 import { SUBROLES } from '../ui/formato'
-import { ICONO, Logo } from '../ui/iconos'
+import { ICONO, ICONO_ROL, Marca } from '../ui/iconos'
+import { Acciones, Fila, Filas, Paginas, Pantalla, Redondo } from '../ui/pantalla'
 
-const GRUPOS = [
-  { titulo: 'Central', texto: 'Cotiza, asigna y liquida', rol: 'central', icono: ICONO.inicio },
-  { titulo: 'Emprendimiento', texto: 'Solicita domicilios', rol: 'emprendimiento', icono: ICONO.emprendimientos },
-  { titulo: 'Domiciliario', texto: 'Recoge, entrega y recauda', rol: 'movil', icono: ICONO.moviles },
-] as const
-
-const ACCION = 'inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline underline-offset-4'
-
+const TITULO = 'Domicilios en Popayán, a un toque'
 export function Ingreso() {
   const { db, ahora } = useSesion()
   const escritorio = useEscritorio()
+  const mapa = <Mapa className="absolute! inset-0" sinControles={!escritorio} etiqueta="Mapa de Popayán" marcas={db.moviles.map((m) => marcaMovil(db, m, ahora)).filter((x): x is MarcaMapa => !!x)} />
+  const rutas = (
+    <Routes>
+      <Route index element={escritorio ? <Entrar /> : (
+        <Pantalla titulo={<Marca grande />} pie={<div className="grid gap-2"><Link to="/entrar" className={`${claseBoton()} min-h-13 text-base`}><LogIn size={20} aria-hidden />{conServidor ? 'Entrar' : 'Ver la demostración'}</Link><Link to="/registro" className={`${claseBoton('secundario')} min-h-12`}><UserPlus size={18} aria-hidden />Crear una cuenta</Link></div>}>
+          <div className="relative -mx-4 mt-2 min-h-40 grow basis-0">{mapa}</div>
+          <h2 className="pt-1 text-2xl font-bold leading-8 tracking-tight">{TITULO}</h2>
+          <p className="pb-1 text-suave">Pide, asigna y sigue cada entrega, con las cuentas claras.</p>
+        </Pantalla>
+      )} />
+      <Route path="entrar" element={<Entrar />} />
+      <Route path="ayuda-clave" element={(
+        <Pantalla titulo="Recuperar el acceso" volver="/entrar" encabezado="Pide una contraseña nueva a la central" ancho="forma">
+          <Filas>
+            <Fila antes={<Redondo icono={ICONO_ROL.central} />} titulo="Llama o visita la central" detalle="Dile tu nombre de usuario" />
+            <Fila antes={<Redondo icono={ICONO.configuracion} />} titulo="Te pone una contraseña nueva" detalle="Se cierran tus sesiones abiertas" />
+            <Fila antes={<Redondo icono={ICONO.perfil} />} titulo="Entra y cámbiala" detalle="En Mi cuenta, Cambiar mi contraseña" />
+          </Filas>
+          <p className="text-sm text-suave">Por seguridad, la central nunca te pide tu contraseña.</p>
+        </Pantalla>)} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
   return (
-    <div className="grid min-h-dvh bg-white max-lg:content-start lg:grid-cols-[minmax(0,1fr)_minmax(26rem,34rem)]">
-      <Mapa tema="noche" className="h-[26dvh] lg:h-dvh" incrustado={!escritorio} etiqueta="Mapa de Popayán"
-        marcas={db.moviles.map((m) => marcaMovil(db, m, ahora)).filter((x): x is Marca => !!x)} />
-      <main className="flex flex-col px-4 py-5 sm:px-6 lg:h-dvh lg:overflow-y-auto lg:px-10 lg:py-10">
-        <div className="flex items-center gap-3"><Logo className="size-10" /><p className="font-bold tracking-tight text-noche">DOMI <span className="block text-xs font-medium tracking-normal text-suave">por AKORA Digital Lab</span></p></div>
-        <h1 className="mt-5 text-2xl font-semibold leading-8 lg:mt-10 lg:text-[2rem] lg:leading-10">Domicilios en Popayán, de la solicitud a la liquidación</h1>
-        {conServidor ? <Entrar /> : <Perfiles />}
-      </main>
-    </div>
+    <main className="h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:flex">
+      {escritorio && <div className="relative min-w-0 flex-1">{mapa}</div>}
+      <div className="h-full lg:w-[32rem] lg:shrink-0 lg:border-l lg:border-borde lg:bg-white">{escritorio ? <div className="flex h-full flex-col"><div className="px-8 pt-8"><Marca grande /><p className="mt-3 text-suave">{TITULO}</p></div><div className="min-h-0 flex-1">{rutas}</div></div> : rutas}</div>
+    </main>
   )
 }
 
-function Entrar() {
+function Entrar() { return conServidor ? <ConClave /> : <Perfiles /> }
+const volver = (escritorio: boolean) => (escritorio ? undefined : '/')
+
+function ConClave() {
   const { intentar } = useSesion()
+  const escritorio = useEscritorio()
   const [usuario, setUsuario] = useState('')
   const [clave, setClave] = useState('')
   const [ocupado, setOcupado] = useState(false)
-  async function enviar(e: FormEvent) {
-    e.preventDefault()
+  async function enviar() {
     setOcupado(true)
     if (!(await intentar(() => iniciarSesion(usuario, clave)))) { setClave(''); setOcupado(false) }
   }
   return (
-    <>
-      <form onSubmit={enviar} className="mt-6 grid gap-4 lg:mt-8">
-        <Texto etiqueta="Usuario o correo" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required valor={usuario} alCambiar={setUsuario} />
-        <Texto etiqueta="Contraseña" name="password" type="password" autoComplete="current-password" required valor={clave} alCambiar={setClave} />
-        <Boton type="submit" className="min-h-12 text-base lg:min-h-11" disabled={ocupado}>{ocupado ? 'Entrando…' : 'Entrar'}</Boton>
-      </form>
-      <p className="mt-4 text-sm text-suave">¿Olvidaste tu contraseña? Pide a la central que te ponga una nueva.</p>
-      <Link to="/registro" className={`${ACCION} mt-2 self-start text-azul`}><UserPlus size={18} strokeWidth={1.9} aria-hidden />Registrar mi negocio o mi moto</Link>
-    </>
+    <Pantalla titulo="Entrar" volver={volver(escritorio)} ancho="forma" alEnviar={enviar} pie={<Acciones><Boton type="submit" disabled={ocupado}>{ocupado ? 'Entrando…' : 'Entrar'}</Boton></Acciones>}>
+      <Texto etiqueta="Usuario o correo" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required valor={usuario} alCambiar={setUsuario} />
+      <Texto etiqueta="Contraseña" name="password" type="password" autoComplete="current-password" required valor={clave} alCambiar={setClave} />
+      <div className="grid justify-items-start"><Link to="/ayuda-clave" className={`${claseBoton('texto')} -ml-4`}>Olvidé mi contraseña</Link><Link to="/registro" className={`${claseBoton('texto')} -ml-4`}>Registrar mi negocio o mi moto</Link></div>
+    </Pantalla>
   )
 }
 
 function Perfiles() {
   const { db, entrar } = useSesion()
+  const escritorio = useEscritorio()
+  const [rol, setRol] = useState<Rol>('emprendimiento')
   const nombre = (u: Usuario) => {
     const m = db.moviles.find((x) => x.id === u.id)
     if (m) return `Móvil ${m.codigo}`
     return u.subrol ? (u.nombre === SUBROLES[u.subrol] ? u.nombre : `${u.nombre} · ${SUBROLES[u.subrol]}`) : (db.emprendimientos.find((e) => e.id === u.id)?.nombre ?? u.nombre)
   }
   return (
-    <>
-        <p className="mt-2 text-suave">Elige un perfil para entrar. Abre una pestaña por perfil y verás los cambios de una en las demás.</p>
-        <div className="mt-5 grid gap-5 lg:mt-8">
-          {GRUPOS.map(({ titulo, texto, rol, icono: Icono }) => (
-            <section key={rol}>
-              <h2 className="flex items-center gap-2 pb-1 font-semibold"><Icono size={18} strokeWidth={1.9} className="text-azul" aria-hidden />{titulo}<span className="text-sm font-normal text-suave">{texto}</span></h2>
-              <ul className="divide-y divide-borde border-y border-borde">
-                {db.usuarios.filter((u) => u.rol === rol).map((u) => (
-                  <li key={u.id}>
-                    <button type="button" onClick={() => entrar(u.id)} className="group flex min-h-11 w-full items-center gap-2 text-left font-medium transition-colors hover:text-azul">
-                      {nombre(u)}{u.estado !== 'aprobada' && <Insignia tono="ambar">Cuenta {u.estado}</Insignia>}<ChevronRight size={18} aria-hidden className="ml-auto text-control transition-transform group-hover:translate-x-0.5 group-hover:text-azul" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-x-6 lg:mt-6">
-          <Link to="/seguimiento/demo-en-camino" className={`${ACCION} text-azul`}><ICONO.ubicacion size={18} strokeWidth={1.9} aria-hidden />Ver como destinatario</Link>
-          <Link to="/registro" className={`${ACCION} text-azul`}><UserPlus size={18} strokeWidth={1.9} aria-hidden />Registrar una cuenta</Link>
-          <button type="button" className={`${ACCION} text-suave`} onClick={async () => { if (confirm('Se borrarán los cambios de esta demo y volverán los datos iniciales. ¿Continuar?')) await restablecerDemo() }}><RotateCcw size={18} strokeWidth={1.9} aria-hidden />Restablecer la demo</button>
-        </div>
-        <p className="mt-3 border-t border-borde pt-4 text-sm text-suave">Demostración con datos ficticios, guardados solo en este navegador. No escribas contraseñas ni datos reales.</p>
-    </>
+    <Pantalla titulo="Elige un perfil" volver={volver(escritorio)} ancho="forma" pestanas={<Segmentos etiqueta="Tipo de usuario" valor={rol} alCambiar={setRol} opciones={[{ v: 'emprendimiento', t: 'Negocio' }, { v: 'movil', t: 'Domiciliario' }, { v: 'central', t: 'Central' }]} />}>
+      <Paginas items={db.usuarios.filter((u) => u.rol === rol)} alto={3.75} minimo={3} clave={rol} etiqueta="Perfiles" vacio="Sin perfiles." llave={(u) => u.id}>
+        {(u) => <Fila alTocar={() => entrar(u.id)} antes={<Redondo icono={ICONO_ROL[u.rol]} />} titulo={nombre(u)} despues={u.estado !== 'aprobada' && <Insignia tono="ambar">Cuenta {u.estado}</Insignia>} />}
+      </Paginas>
+      <Filas etiqueta="Más">
+        <Fila a="/seguimiento/demo-en-camino" icono={ICONO.ubicacion} titulo="Ver como destinatario" />
+        {escritorio && <Fila a="/registro" icono={UserPlus} titulo="Registrar una cuenta" />}
+        <Fila icono={RotateCcw} titulo="Restablecer la demo" alTocar={async () => { if (confirm('Se borrarán los cambios de esta demo y volverán los datos iniciales. ¿Continuar?')) await restablecerDemo() }} />
+      </Filas>
+      <Nota>Datos ficticios, guardados solo en este navegador.</Nota>
+    </Pantalla>
   )
 }

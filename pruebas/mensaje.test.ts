@@ -10,6 +10,12 @@ const leer = (t: string) => entenderPedido(t, clientes, ciudad.esLugar)
 
 describe('entender un pedido', () => {
   it.each<[string, PedidoEntendido]>([
+    ['Una torta para Laura, entregar en La Esmeralda. El producto cuesta $50.000 y ya abonó $20.000.',
+      { producto: 'Una torta', nombre: 'Laura', direccion: 'La Esmeralda', valor: 50000, abono: { importe: 20000 } }],
+    ['flores para Ana Mora 3105551234 calle 5 # 6-20 vale 80 mil, me adelantó 30 mil por nequi',
+      { producto: 'Flores', nombre: 'Ana Mora', telefono: '310 555 1234', direccion: 'Calle 5 # 6-20', valor: 80000, abono: { importe: 30000, medio: 'nequi' } }],
+    ['Un ramo para Sofía Mera 3105551234 calle 5 # 6-20 total 60.000 con abono de 25 mil',
+      { producto: 'Un ramo', nombre: 'Sofía Mera', telefono: '310 555 1234', direccion: 'Calle 5 # 6-20', valor: 60000, abono: { importe: 25000 } }],
     ['Una torta de chocolate para Laura Díaz, 310 555 1234, Calle 5 # 6-20, cobrar 45 mil',
       { producto: 'Una torta de chocolate', nombre: 'Laura Díaz', telefono: '310 555 1234', direccion: 'Calle 5 # 6-20', valor: 45000 }],
     // Como lo entrega el dictado: sin signos ni mayúsculas.
