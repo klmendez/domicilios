@@ -24,14 +24,14 @@ export function Inicio() {
   </>
   if (escritorio)
     return (
-      <Pantalla inicio titulo="¿Qué enviamos hoy?" acciones={boton} ancho="todo" lateral={<div className="flex h-full flex-col gap-3 rounded-lg border border-borde bg-white p-5"><Saldo saldo={saldoContraparte(db, 'emprendimiento', usuario.id)} /><Link to="/cuentas" className={claseBoton('secundario')}>Ver mis cuentas</Link>{deNuevo}</div>}>
+      <Pantalla titulo="Inicio" acciones={boton} ancho="todo" lateral={<div className="flex h-full flex-col gap-3 rounded-lg border border-borde bg-white p-5"><Saldo saldo={saldoContraparte(db, 'emprendimiento', usuario.id)} /><Link to="/cuentas" className={claseBoton('secundario')}>Ver mis cuentas</Link>{deNuevo}</div>}>
         {cotizaciones}
         <Seccion titulo="Domicilios activos" n={activos.length} a="/pedidos" enlace="Ver pedidos" />
         <ListaDomicilios domicilios={activos} vacio="Ningún domicilio en curso." breve />
       </Pantalla>
     )
   return (
-    <Pantalla inicio titulo="¿Qué enviamos hoy?">
+    <Pantalla titulo="Inicio">
       {boton}
       <Seccion titulo="Domicilios activos" n={activos.length} a="/pedidos" enlace="Ver pedidos" />
       {activos.length ? (

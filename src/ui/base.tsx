@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, CircleAlert, Clock, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, CircleAlert, Clock, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
 import {
   createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
@@ -7,6 +7,7 @@ import type { EstadoDomicilio } from '../dominio/tipos'
 import type { EstadoMovil } from '../dominio/consultas'
 import { ESTADOS, ESTADOS_MOVIL } from './formato'
 import { ICONO_ESTADO } from './iconos'
+import { CabeceraDialogo } from './cabecera'
 
 const consulta = matchMedia('(min-width: 64rem)')
 /** Computador y celular tienen composiciones distintas, no solo tamaños distintos. */
@@ -209,6 +210,7 @@ export function FormPasos({ pasos, enviar, alEnviar, impedido, variante }: { pas
 /** Dentro de un panel contextual, los formularios se abren en el mismo lugar en vez de tapar la pantalla. */
 export const Incrustado = createContext(false)
 export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: ReactNode }) {
+  const escritorio = useEscritorio()
   const enPanel = useContext(Incrustado)
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -230,11 +232,12 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); alCerrar() }} onClose={() => { if (montado.current) alCerrar() }}
       className="m-0 h-dvh max-h-none w-full max-w-none animate-avanza flex-col overflow-hidden bg-fondo pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] open:flex lg:m-auto lg:h-fit lg:max-h-[92dvh] lg:w-[34rem] lg:animate-modal lg:rounded-lg lg:bg-white lg:shadow-hoja">
-      <div className="flex shrink-0 items-center gap-2 px-4 py-1.5 lg:justify-between lg:border-b lg:border-borde lg:py-2 lg:pl-5 lg:pr-3">
-        <BotonIcono icono={ArrowLeft} texto="Volver" onClick={alCerrar} className="-ml-2.5 lg:hidden" />
-        <h2 id={id} className="min-w-0 truncate text-lg font-bold leading-6 tracking-tight">{titulo}</h2>
-        <BotonIcono icono={X} texto="Cerrar" onClick={alCerrar} className="max-lg:hidden" />
-      </div>
+      {escritorio ? (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-borde py-2 pl-5 pr-3">
+          <h2 id={id} className="min-w-0 truncate text-lg font-bold leading-6 tracking-tight">{titulo}</h2>
+          <BotonIcono icono={X} texto="Cerrar" onClick={alCerrar} />
+        </div>
+      ) : <CabeceraDialogo id={id} titulo={titulo} alVolver={alCerrar} />}
       <div className="dialogo-cuerpo min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 pt-3 lg:p-5">{children}</div>
     </dialog>
   )

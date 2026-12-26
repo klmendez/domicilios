@@ -1,11 +1,11 @@
-import { EyeOff, Navigation, Route, Satellite, TriangleAlert } from 'lucide-react'
+import { EyeOff, MapPinned, Navigation, Route, Satellite, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { saldoDestinatario, ubicacionVigente, type Parada } from '../../dominio/consultas'
+import { distanciaKm, saldoDestinatario, ubicacionVigente, type Parada } from '../../dominio/consultas'
 import { conServidor } from '../../datos/servidor'
 import { useCuenta } from '../../datos/sesion'
-import type { EstadoRecorrido } from '../../mapa/rutas'
 import { Interruptor, Nota, Opciones, claseBoton } from '../../ui/base'
-import { hace, pesos } from '../../ui/formato'
+import { hace, pesos, tramo } from '../../ui/formato'
+import { Llamado } from '../../ui/pantalla'
 import { useGps } from './gps'
 
 export const VERBO = { recogida: 'Recoger', entrega: 'Entregar', devolucion: 'Devolver' }
@@ -43,16 +43,30 @@ export function Disponibilidad() {
     </div>
   )
 }
-export function InterruptorDisponible() {
+function InterruptorDisponible() {
   const { db, usuario, hacer } = useCuenta()
   const { disponible } = db.moviles.find((x) => x.id === usuario.id)!
   return <Interruptor etiqueta="Disponible para recibir servicios" activo={disponible} alCambiar={() => hacer('cambiarDisponibilidad', { disponible: !disponible }, disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
 }
+/** Cuánto falta para un punto desde donde está el móvil ahora. Con la ubicación vieja no se dice nada. */
+export function useFalta() {
+  const { db, usuario, ahora } = useCuenta()
+  const u = db.moviles.find((x) => x.id === usuario.id)!.ubicacion
+  return (p: { lat: number; lng: number }) => (u && ubicacionVigente(u, ahora) ? tramo(distanciaKm(u, p)) : null)
+}
+/** De dónde salen las distancias, si no son de ahora mismo. */
+export function AvisoUbicacion() {
+  const { db, usuario, ahora } = useCuenta()
+  const u = db.moviles.find((x) => x.id === usuario.id)!.ubicacion
+  if (u && ubicacionVigente(u, ahora)) return null
+  return <Llamado a="/disponibilidad" icono={MapPinned} accion={u ? 'Actualizar' : 'Compartir'}>{u ? `Distancias desde tu ubicación de ${hace(u.capturada, ahora)}` : 'Comparte tu ubicación para ver a cuánto estás'}</Llamado>
+}
 export const AvisoMarcha = () => <Nota tono="ambar" icono={TriangleAlert}>Vas en marcha. Detén el vehículo para registrar en la aplicación.</Nota>
 
 /** La próxima parada manda en toda la experiencia del domiciliario. */
-export function ProximaParada({ p, recorrido }: { p: Parada; recorrido?: EstadoRecorrido }) {
+export function ProximaParada({ p }: { p: Parada }) {
   const { db } = useCuenta()
+  const falta = useFalta()(p.punto)
   const { domicilio: d } = p
   const cobro = p.tipo === 'entrega' ? saldoDestinatario(db, d.id) : 0
   return (
@@ -61,7 +75,8 @@ export function ProximaParada({ p, recorrido }: { p: Parada; recorrido?: EstadoR
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-sm font-semibold text-naranja-texto"><span aria-hidden className="grid size-6 place-items-center rounded-full bg-naranja text-xs font-bold text-noche">1</span>{VERBO[p.tipo]} {d.codigo}</p>
           <p className="mt-1.5 line-clamp-2 text-[1.0625rem] font-bold leading-6">{p.punto.direccion}</p>
-          <p className="truncate text-sm text-suave">{p.tipo === 'entrega' ? d.destinatario.nombre : db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre}{typeof recorrido === 'object' && ` · unos ${recorrido.minutos} min`}</p>
+          <p className="truncate text-sm text-suave">{p.tipo === 'entrega' ? d.destinatario.nombre : db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre}</p>
+          {falta && <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-azul"><Route size={16} strokeWidth={2} aria-hidden />A {falta}</p>}
         </div>
         {p.tipo === 'entrega' && <p className="shrink-0 text-right"><span className="importe block text-2xl leading-8">{pesos(cobro)}</span><span className="text-xs font-medium text-suave">{cobro ? 'por cobrar' : 'ya está pago'}</span></p>}
       </div>

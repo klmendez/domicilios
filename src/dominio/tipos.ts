@@ -295,6 +295,8 @@ export interface ResumenServicio {
   codigo: string
   zona: string
   distanciaKm: number
+  /** De la última ubicación del móvil a la recogida, en línea recta y a 100 m. Null si no la comparte. */
+  aRecogidaKm: number | null
   tarifa: number
   ofertado: boolean
 }

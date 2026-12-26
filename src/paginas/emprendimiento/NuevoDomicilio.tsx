@@ -277,7 +277,7 @@ function Cobro(x: Ctx) {
   const { p, poner } = x
   const saldo = porCobrar(p)
   return (
-    <Pregunta paso="cobro" x={x} titulo="¿Cuánto cobramos por el producto?" impedido={p.valor === null || abonoMalo(p)}>
+    <Pregunta paso="cobro" x={x} titulo="¿Cuánto cobramos?" impedido={p.valor === null || abonoMalo(p)}>
       <Marcar p={p} c="valor"><Dinero etiqueta="Valor del producto" required disabled={p.valor === 0} valor={p.valor} alCambiar={(valor) => poner({ valor, abono: valor ? p.abono : null }, 'valor')} /></Marcar>
       <Casilla etiqueta="Ya está pagado: no hay que cobrar" valor={p.valor === 0} alCambiar={(si) => poner({ valor: si ? 0 : null, abono: null }, 'valor')} />
       {!!p.valor && <Marcar p={p} c="abono"><Filas><Fila a="/nuevo/abono" antes={<Redondo icono={HandCoins} />} titulo={p.abono?.importe ? `Abonó ${pesos(p.abono.importe)}` : 'Registrar un abono'}

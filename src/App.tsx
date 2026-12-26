@@ -122,7 +122,7 @@ function Central() {
   const porAprobar = (rol: 'movil' | 'emprendimiento') => (puede('cuentas') ? db.usuarios.filter((u) => u.rol === rol && u.estado === 'pendiente').length : 0)
   const porVerificar = db.pagos.filter((p) => p.estado === 'informado').length + db.entregas.filter((e) => e.estado === 'informado').length
   const por = {
-    inicio: { a: '/', texto: escritorio ? 'Operación' : 'Inicio', icono: ICONO.inicio, pendientes: db.domicilios.filter((d) => POR_ATENDER.includes(d.estado) && d.estado !== 'cotizado').length },
+    inicio: { a: '/', texto: 'Inicio', icono: ICONO.inicio, pendientes: db.domicilios.filter((d) => POR_ATENDER.includes(d.estado) && d.estado !== 'cotizado').length },
     solicitudes: { a: '/solicitudes', texto: 'Solicitudes', icono: ICONO.solicitudes },
     mapa: { a: '/mapa', texto: 'Mapa', icono: ICONO.recorridos },
     moviles: { a: '/moviles', texto: 'Móviles', icono: ICONO.moviles, pendientes: porAprobar('movil') },

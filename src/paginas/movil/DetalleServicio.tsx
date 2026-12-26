@@ -6,14 +6,14 @@ import type { Domicilio, Medio, MotivoNovedad, Prueba } from '../../dominio/tipo
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { PantallaEstado } from '../../ui/Armazon'
-import { Boton, Datos, Dinero, Estado, Lista, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
+import { Boton, Datos, Dinero, Lista, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
 import { useMapaServicio } from '../../ui/Ficha'
 import { MEDIOS, MOTIVOS, pesos } from '../../ui/formato'
 import { Acciones, Exito, Pantalla } from '../../ui/pantalla'
 import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
 import { useGps } from './gps'
-import { AvisoMarcha, VERBO, comoLlegar } from './piezas'
+import { AvisoMarcha, VERBO, comoLlegar, useFalta } from './piezas'
 
 /** Se monta en `/domicilio/*`. */
 export const DetalleServicio = () => <Routes><Route path=":id/*" element={<Buscar />} /><Route path="*" element={<Navigate to="/servicios" replace />} /></Routes>
@@ -70,11 +70,12 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
   const saldo = saldoDestinatario(db, d.id)
   const entrega = d.estado === 'recogido' || (d.estado === 'novedad' && d.novedades.at(-1)?.estadoPrevio === 'recogido')
   const punto = entrega ? d.entrega : d.recogida, persona = entrega ? { nombre: d.destinatario.nombre, telefono: d.destinatario.telefono } : negocio
+  const falta = useFalta()(punto)
   const base = `/domicilio/${d.id}`
   const accion = ({ asignado: ['recoger', 'Marcar recogido'], recogido: [saldo ? 'entregar/cobro' : 'entregar/prueba', 'Registrar entrega'], devolucion_en_curso: ['devolver', 'Confirmar devolución'] } as Record<string, [string, string]>)[d.estado]
   const mapa = <Mapa etiqueta="Recorrido del servicio" className="absolute! inset-0" marcas={marcas} rutas={rutas} seguible={movil?.id} />
   const cuerpo = (
-    <Pantalla titulo={d.codigo} volver="/servicios" ancho="medio" acciones={<Estado de={d.estado} />} pie={!enCola && accion && (
+    <Pantalla titulo={d.codigo} volver="/servicios" ancho="medio" pie={!enCola && accion && (
       <div className="grid gap-2">{enMarcha && <AvisoMarcha />}<Acciones>
         {enMarcha ? <Boton disabled>{accion[1]}</Boton> : <Link to={`${base}/${accion[0]}`} className={claseBoton()}>{accion[1]}</Link>}
         {d.estado !== 'devolucion_en_curso' && (enMarcha ? <Boton variante="peligro" disabled icono={TriangleAlert}>Problema</Boton> : <Link to={`${base}/novedad`} className={claseBoton('peligro')}><TriangleAlert size={18} strokeWidth={1.9} aria-hidden />Problema</Link>)}
@@ -83,7 +84,7 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
       <Progreso estado={d.estado} corto />
       {enCola ? <Nota tono="ambar">Guardaste un cambio sin conexión. Se enviará al volver la señal.</Nota> : d.estado === 'novedad' && <Nota tono="ambar">La central está revisando la novedad. Espera su decisión.</Nota>}
       <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1"><p className="text-sm text-suave">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
+        <div className="min-w-0 flex-1"><p className="text-sm text-suave">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{falta && <p className="text-sm font-semibold text-azul">A {falta}</p>}{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
         <Llamar n={persona.telefono} a={persona.nombre} />
       </div>
       {d.estado !== 'devolucion_en_curso' && <div className="flex items-center justify-between border-y border-borde py-2"><span className="text-suave">Cobrar al destinatario</span><span className={`importe text-2xl ${saldo ? '' : 'text-verde-texto'}`}>{pesos(saldo)}</span></div>}
@@ -108,7 +109,7 @@ function Recoger({ d }: { d: Domicilio }) {
   const navegar = useNavigate()
   const negocio = useNegocio(d)
   return (
-    <Pantalla titulo={`Recoger ${d.codigo}`} volver={`/domicilio/${d.id}`} encabezado="¿Ya tienes el pedido contigo?" ancho="forma" pie={<Acciones><Boton icono={PackageCheck} onClick={async () => { if (await hacer('recoger', { domicilioId: d.id }, 'Recogida registrada.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}>Confirmar recogida</Boton></Acciones>}>
+    <Pantalla titulo={`¿Ya tienes ${d.codigo}?`} volver={`/domicilio/${d.id}`} ancho="forma" pie={<Acciones><Boton icono={PackageCheck} onClick={async () => { if (await hacer('recoger', { domicilioId: d.id }, 'Recogida registrada.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}>Confirmar recogida</Boton></Acciones>}>
       <Datos filas={[['Negocio', negocio.nombre], ['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Para', d.destinatario.nombre], ...(d.indicaciones ? [['Indicaciones', d.indicaciones] as [string, string]] : [])]} />
       <Nota>Revisa que esté completo y bien empacado antes de salir.</Nota>
     </Pantalla>
@@ -183,7 +184,7 @@ function Novedad({ d }: { d: Domicilio }) {
   const [motivo, setMotivo] = useState<MotivoNovedad>('cliente_ausente')
   const [detalle, setDetalle] = useState('')
   return (
-    <Pantalla titulo={`Problema con ${d.codigo}`} volver={`/domicilio/${d.id}`} encabezado="¿Qué pasó?" ancho="forma" alEnviar={async () => { if (await hacer('reportarNovedad', { domicilioId: d.id, motivo, detalle }, 'La central recibió la novedad.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}
+    <Pantalla titulo={`¿Qué pasó con ${d.codigo}?`} volver={`/domicilio/${d.id}`} ancho="forma" alEnviar={async () => { if (await hacer('reportarNovedad', { domicilioId: d.id, motivo, detalle }, 'La central recibió la novedad.')) navegar(`/domicilio/${d.id}`, { replace: true }) }}
       pie={<Acciones><Boton type="submit" disabled={!detalle.trim()}>Avisar a la central</Boton></Acciones>}>
       <Opciones etiqueta="Motivo" valor={motivo} alCambiar={setMotivo} opciones={(Object.keys(MOTIVOS) as MotivoNovedad[]).map((v) => ({ v, t: MOTIVOS[v] }))} />
       <Texto etiqueta="Detalle" required placeholder="Llamé dos veces y no contesta" valor={detalle} alCambiar={setDetalle} />

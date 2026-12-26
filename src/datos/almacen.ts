@@ -4,9 +4,10 @@
 // El resto de la aplicación no distingue entre los dos.
 import { createStore, del, get, set, update } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
+import { distanciaKm } from '../dominio/consultas'
 import { ErrorDominio, ejecutar } from '../dominio/motor'
 import { VERSION_DB, crearSemilla } from '../dominio/semilla'
-import type { Comando, Comandos, Db, TipoComando } from '../dominio/tipos'
+import type { Comando, Comandos, Db, TipoComando, Ubicacion } from '../dominio/tipos'
 import { SinRespuesta, alCambiarSesion, conServidor, ejecutarEnServidor, escuchar, leer, leerUbicaciones, sesionActual, type Lectura } from './servidor'
 
 const tienda = createStore(conServidor ? 'akora-domi-servidor' : 'akora-domi', 'estado')
@@ -74,10 +75,13 @@ async function leerDeServidor() {
   // Mientras se leía pudo cambiar la sesión: esa lectura ya no corresponde.
   if (sesionId !== actual.sesionId) return
   const volvio = enLinea && !actual.enLinea
+  leidaDesde = lectura?.moviles.find((m) => m.id === sesionId)?.ubicacion
   publicar({ enLinea, fallo: null, cola: await leerCola(), ...(lectura && { db: lectura }), ...(lectura && enLinea && { desfase: lectura.ahora - Date.now() }) })
   if (enLinea && (volvio || actual.cola.some((x) => !x.error && x.actorId === sesionId))) void sincronizar()
 }
 
+/** Desde dónde calculó el servidor las distancias a los servicios disponibles. */
+let leidaDesde: Ubicacion | undefined
 let leyendo: Promise<void> | null = null
 let siguiente: Promise<void> | null = null
 /** Junta las lecturas seguidas. Quien la llama recibe siempre datos posteriores a su llamada. */
@@ -162,6 +166,8 @@ async function enviar(comando: Comando, actorId: string | null): Promise<string 
     if (comando.tipo === 'enviarUbicacion') {
       const u = comando.datos as Comandos['enviarUbicacion']
       if (actual.db) publicar({ db: { ...actual.db, moviles: actual.db.moviles.map((m) => (m.id === actorId ? { ...m, ubicacion: { ...u, recibida: Date.now() + actual.desfase } } : m)) } })
+      // Las distancias a los servicios disponibles se piden de nuevo solo si el móvil avanzó.
+      if (actual.db?.alcance?.ofertables.length && (!leidaDesde || distanciaKm(leidaDesde, u) >= 0.15)) void recargar().catch(console.error)
     } else await recargar()
     return resultado
   }

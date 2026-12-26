@@ -1,12 +1,10 @@
-// Una pantalla, un propósito. Ocupa el alto disponible: cabecera, cuerpo y acción siempre a la vista.
+// Una pantalla, un propósito. Ocupa el alto disponible: cuerpo y acción siempre a la vista, bajo la cabecera común.
 // El cuerpo solo se desplaza como respaldo, con letra ampliada, teclado abierto o pantallas muy bajas.
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, Inbox, type LucideIcon } from 'lucide-react'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Inbox, type LucideIcon } from 'lucide-react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { BotonIcono, Vacio, useEscritorio } from './base'
-
-/** Lo que el armazón presta a las pantallas para que cada una dibuje su cabecera en el celular. */
-export const Marco = createContext<{ identidad: ReactNode; quien: string; sinLeer: number; raices: string[] }>({ identidad: null, quien: '', sinLeer: 0, raices: [] })
+import { Avatar, Cabecera, Marco } from './cabecera'
 
 /** Regresa a donde se venía; si se entró directo, a la pantalla superior. */
 export function useVolver(arriba: string) {
@@ -29,58 +27,45 @@ function useEntrada() {
   return { clave: pathname, clase: clase.current.valor }
 }
 
-export const Campana = ({ n }: { n: number }) => (
-  <Link to="/avisos" aria-label={n ? `Avisos, ${n} sin leer` : 'Avisos'} title="Avisos" className="relative grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-borde/60 active:scale-95">
-    <Bell size={22} strokeWidth={1.8} aria-hidden />{n > 0 && <span aria-hidden className="absolute right-2 top-2 size-3 rounded-full border-2 border-fondo bg-naranja" />}
-  </Link>
-)
-
 const ANCHO = { forma: 'lg:max-w-xl', medio: 'lg:max-w-3xl', todo: 'lg:max-w-[88rem]' }
-export function Pantalla({ titulo, detalle, volver, alVolver, inicio, acciones, pestanas, encabezado, progreso, pie, alEnviar, ancho = 'medio', lateral, children }: {
-  /** Título corto. En pantallas interiores va junto a la flecha. */
-  titulo: ReactNode; detalle?: ReactNode
+export function Pantalla({ titulo, detalle, volver, alVolver, acciones, pestanas, encabezado, progreso, pie, alEnviar, ancho = 'medio', lateral, children }: {
+  /** Nombre corto de la pantalla. */
+  titulo: string; detalle?: ReactNode
   /** Pantalla superior: muestra la flecha. */
   volver?: string; alVolver?: () => void
-  /** Cabecera de inicio, con marca e identidad, en el celular. */
-  inicio?: boolean
   acciones?: ReactNode; pestanas?: ReactNode
-  /** Pregunta principal de un paso. */
-  encabezado?: ReactNode; progreso?: { paso: number; de: number }
+  /** Pregunta de un paso: ocupa el lugar del nombre, para no repetir títulos. */
+  encabezado?: string; progreso?: { paso: number; de: number }
   pie?: ReactNode; alEnviar?: () => unknown; ancho?: keyof typeof ANCHO
   /** Panel de apoyo, solo en computador. */
   lateral?: ReactNode; children?: ReactNode
 }) {
   const { clave, clase } = useEntrada()
-  const { identidad, quien, sinLeer } = useContext(Marco)
   const escritorio = useEscritorio()
   const regresar = useVolver(volver ?? '/')
-  const interior = !!volver || !!alVolver
-  const flecha = interior && <BotonIcono icono={ArrowLeft} texto="Volver" onClick={alVolver ?? regresar} className="-ml-2.5" />
   const Caja = alEnviar ? 'form' : 'div'
   const caja = useRef<HTMLElement>(null)
   // Al cambiar de pantalla el foco pasa a la nueva, para el teclado y los lectores.
   useEffect(() => { if (document.activeElement === document.body) caja.current?.focus({ preventScroll: true }) }, [clave])
-  const debajo = detalle ?? (!interior && !inicio && !escritorio ? quien : null)
   return (
-    <div className="flex h-full justify-center overflow-hidden lg:gap-10 lg:px-8 lg:py-6">
+    <div className="flex h-full justify-center overflow-hidden lg:gap-10 lg:px-8 lg:py-5">
+      <Cabecera titulo={encabezado ?? titulo} alVolver={volver || alVolver ? (alVolver ?? regresar) : undefined} />
       <Caja key={clave} ref={caja as never} tabIndex={-1} {...(alEnviar && { onSubmit: (e: FormEvent) => { e.preventDefault(); void alEnviar() } })}
         className={`flex h-full w-full min-w-0 flex-col outline-none ${clase} ${ANCHO[ancho]} ${ancho === 'forma' || lateral ? '' : 'lg:mr-auto'}`}>
-        <header className="shrink-0 px-4 pt-1.5 lg:px-0 lg:pt-0">
-          {inicio && !escritorio && <div className="pb-2 pt-1.5">{identidad}</div>}
-          <div className={`flex items-center gap-2 ${interior ? 'min-h-12' : inicio ? 'min-h-10' : 'min-h-13'}`}>
-            {flecha}
-            <div className="min-w-0 flex-1">
-              <h1 className={`${typeof titulo === 'string' ? 'truncate' : ''} font-bold tracking-tight ${interior ? 'text-lg leading-6 lg:text-[1.625rem] lg:leading-8' : 'text-2xl leading-8 lg:text-[1.75rem] lg:leading-9'}`}>{titulo}</h1>
-              {debajo && <p className="truncate text-sm text-suave">{debajo}</p>}
+        <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 empty:hidden lg:px-0 lg:pt-0">
+          {progreso && (
+            <div className="grid gap-1.5">
+              <p className="flex justify-between gap-3 text-sm text-suave"><span className="truncate">{encabezado && titulo}</span><span className="shrink-0 font-medium tabular-nums">Paso {progreso.paso} de {progreso.de}</span></p>
+              <div role="progressbar" aria-label="Avance" aria-valuemin={1} aria-valuemax={progreso.de} aria-valuenow={progreso.paso} className="h-1 overflow-hidden rounded-full bg-borde"><span className="block h-full rounded-full bg-azul transition-[width] duration-250" style={{ width: `${(progreso.paso / progreso.de) * 100}%` }} /></div>
             </div>
-            {progreso && <span className="shrink-0 text-sm font-medium tabular-nums text-suave">Paso {progreso.paso} de {progreso.de}</span>}
-            {acciones && <div className="flex shrink-0 items-center gap-1 lg:gap-2">{acciones}</div>}
-            {!interior && !inicio && !escritorio && identidad && <Campana n={sinLeer} />}
-          </div>
-          {progreso && <div role="progressbar" aria-label="Avance" aria-valuemin={1} aria-valuemax={progreso.de} aria-valuenow={progreso.paso} className="mt-1 h-1 overflow-hidden rounded-full bg-borde"><span className="block h-full rounded-full bg-azul transition-[width] duration-250" style={{ width: `${(progreso.paso / progreso.de) * 100}%` }} /></div>}
-          {encabezado && <h2 className="mt-4 text-[1.375rem] font-bold leading-7 tracking-tight">{encabezado}</h2>}
-          {pestanas && <div className="mt-2">{pestanas}</div>}
-        </header>
+          )}
+          {(detalle || acciones || pestanas) && (
+            <div className="flex flex-col gap-2 lg:flex-row-reverse lg:items-center lg:gap-6">
+              {(detalle || acciones) && <div className={`flex items-center justify-between gap-3 ${pestanas ? 'lg:shrink-0' : 'lg:w-full'}`}>{detalle && <p className="min-w-0 truncate text-sm text-suave">{detalle}</p>}{acciones && <div className="flex shrink-0 items-center gap-2">{acciones}</div>}</div>}
+              {pestanas && <div className="min-w-0 lg:flex-1">{pestanas}</div>}
+            </div>
+          )}
+        </div>
         <div data-cuerpo className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3 pt-3 lg:-mx-1 lg:px-1"><div className="flex h-full flex-col gap-3 *:shrink-0">{children}</div></div>
         {pie && <footer className="shrink-0 border-t border-borde px-4 py-3 lg:px-0">{pie}</footer>}
       </Caja>
@@ -163,14 +148,7 @@ export function Caben<T>({ items, alto = 3.75, maximo = 3, llave, etiqueta, chil
   )
 }
 
-const TINTES = ['bg-[#e0e9fd] text-azul', 'bg-[#fde4e4] text-[#8c2f3f]', 'bg-[#e9e2fc] text-[#4c2f9a]', 'bg-[#dff3e6] text-verde-texto', 'bg-[#fdebd3] text-naranja-texto']
-/** Iniciales con un tinte estable para cada nombre. */
-export function Avatar({ nombre, className = 'size-10 text-sm' }: { nombre: string; className?: string }) {
-  const p = nombre.trim().split(/\s+/)
-  const letras = /^\d+$/.test(p[p.length - 1]) ? p[p.length - 1].slice(-2) : ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase()
-  const i = [...nombre].reduce((s, l) => s + l.charCodeAt(0), 0) % TINTES.length
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-bold ${TINTES[i]} ${className}`}>{letras}</span>
-}
+export { Avatar }
 export const Redondo = ({ icono: Icono, className = 'bg-azul-claro text-azul' }: { icono: LucideIcon; className?: string }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${className}`}><Icono size={20} strokeWidth={1.8} /></span>
 
 interface PropsFila { a?: string; estado?: unknown; alTocar?: () => void; icono?: LucideIcon; antes?: ReactNode; titulo: ReactNode; detalle?: ReactNode; despues?: ReactNode; etiqueta?: string; elegida?: boolean; externo?: boolean }

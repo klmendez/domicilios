@@ -9,7 +9,8 @@ import { Mapa } from '../mapa/Mapa'
 import { marcaMovil, type Marca as MarcaMapa } from '../mapa/tipos'
 import { Boton, Insignia, Nota, Segmentos, Texto, claseBoton, useEscritorio } from '../ui/base'
 import { SUBROLES } from '../ui/formato'
-import { ICONO, ICONO_ROL, Marca } from '../ui/iconos'
+import { ConCabecera } from '../ui/cabecera'
+import { ICONO, ICONO_ROL } from '../ui/iconos'
 import { Acciones, Fila, Filas, Paginas, Pantalla, Redondo } from '../ui/pantalla'
 
 const TITULO = 'Domicilios en Popayán, a un toque'
@@ -20,8 +21,8 @@ export function Ingreso() {
   const rutas = (
     <Routes>
       <Route index element={escritorio ? <Entrar /> : (
-        <Pantalla titulo={<Marca grande />} pie={<div className="grid gap-2"><Link to="/entrar" className={`${claseBoton()} min-h-13 text-base`}><LogIn size={20} aria-hidden />{conServidor ? 'Entrar' : 'Ver la demostración'}</Link><Link to="/registro" className={`${claseBoton('secundario')} min-h-12`}><UserPlus size={18} aria-hidden />Crear una cuenta</Link></div>}>
-          <div className="relative -mx-4 mt-2 min-h-40 grow basis-0">{mapa}</div>
+        <Pantalla titulo="DOMI" pie={<div className="grid gap-2"><Link to="/entrar" className={`${claseBoton()} min-h-13 text-base`}><LogIn size={20} aria-hidden />{conServidor ? 'Entrar' : 'Ver la demostración'}</Link><Link to="/registro" className={`${claseBoton('secundario')} min-h-12`}><UserPlus size={18} aria-hidden />Crear una cuenta</Link></div>}>
+          <div className="relative -mx-4 -mt-3 min-h-40 grow basis-0">{mapa}</div>
           <h2 className="pt-1 text-2xl font-bold leading-8 tracking-tight">{TITULO}</h2>
           <p className="pb-1 text-suave">Pide, asigna y sigue cada entrega, con las cuentas claras.</p>
         </Pantalla>
@@ -42,7 +43,7 @@ export function Ingreso() {
   return (
     <main className="h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:flex">
       {escritorio && <div className="relative min-w-0 flex-1">{mapa}</div>}
-      <div className="h-full lg:w-[32rem] lg:shrink-0 lg:border-l lg:border-borde lg:bg-white">{escritorio ? <div className="flex h-full flex-col"><div className="px-8 pt-8"><Marca grande /><p className="mt-3 text-suave">{TITULO}</p></div><div className="min-h-0 flex-1">{rutas}</div></div> : rutas}</div>
+      <div className="h-full lg:w-[32rem] lg:shrink-0 lg:border-l lg:border-borde lg:bg-white"><div className="flex h-full flex-col"><ConCabecera>{escritorio && <p className="px-8 pt-6 text-lg font-semibold">{TITULO}</p>}<div className="min-h-0 flex-1">{rutas}</div></ConCabecera></div></div>
     </main>
   )
 }

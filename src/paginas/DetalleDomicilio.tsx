@@ -10,7 +10,8 @@ import { PantallaEstado } from '../ui/Armazon'
 import { Boton, Estado, claseBoton, useEscritorio } from '../ui/base'
 import { Ficha, LineaMovil, NotaEstado, useAccionesDomicilio, useMapaServicio, useSecciones } from '../ui/Ficha'
 import { pesos } from '../ui/formato'
-import { Acciones, Exito, Fila, Filas, Pantalla } from '../ui/pantalla'
+import { Cabecera } from '../ui/cabecera'
+import { Acciones, Exito, Fila, Filas, Pantalla, useVolver } from '../ui/pantalla'
 import { Progreso } from '../ui/Trayecto'
 
 /** Se monta en `/domicilio/*`. */
@@ -28,10 +29,12 @@ function Buscar() {
 }
 
 function EnComputador({ d }: { d: Domicilio }) {
-  const { db } = useCuenta()
+  const { db, usuario } = useCuenta()
+  const volver = useVolver(usuario.rol === 'central' ? '/solicitudes' : '/pedidos')
   const { marcas, rutas } = useMapaServicio(d)
   return (
     <div className="flex h-full">
+      <Cabecera titulo={d.codigo} alVolver={volver} />
       <div className="w-[27rem] shrink-0 border-r border-borde bg-white"><Ficha key={d.id} d={d} pagina /></div>
       <Mapa etiqueta="Recorrido del domicilio" marcas={marcas} rutas={rutas} seguible={asignacionVigente(db, d.id)?.movilId} className="h-full flex-1" />
     </div>
@@ -46,7 +49,7 @@ function EnMapa({ d }: { d: Domicilio }) {
   const principal = useAccionesDomicilio(d).find((a) => a.clase === 'principal')
   const volver = usuario.rol === 'central' ? '/solicitudes' : '/pedidos'
   return (
-    <Pantalla titulo={d.codigo} detalle={usuario.rol === 'central' ? nombreEmprendimiento(db, d.emprendimientoId) : `Para ${d.destinatario.nombre}`} volver={volver} acciones={<Estado de={d.estado} />}
+    <Pantalla titulo={`${d.codigo} · ${usuario.rol === 'central' ? nombreEmprendimiento(db, d.emprendimientoId) : d.destinatario.nombre}`} volver={volver}
       pie={<Acciones>{principal && <Boton onClick={() => setAccion(principal.accion)}>{principal.texto}</Boton>}<Link to={`/domicilio/${d.id}/detalle`} className={claseBoton(principal ? 'secundario' : 'accion')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />{principal ? 'Detalle' : 'Ver detalle y opciones'}</Link></Acciones>}>
       <div className="relative -mx-4 -mt-3 min-h-40 grow basis-0"><Mapa etiqueta="Recorrido del domicilio" marcas={marcas} rutas={rutas} seguible={asignacionVigente(db, d.id)?.movilId} className="absolute! inset-0" /></div>
       <Progreso estado={d.estado} />
@@ -64,7 +67,7 @@ function Terminado({ d }: { d: Domicilio }) {
   const saldo = saldoDestinatario(db, d.id)
   const calificable = entregado && usuario.rol === 'emprendimiento' && !d.valoracion
   return (
-    <Pantalla titulo={d.codigo} volver={usuario.rol === 'central' ? '/solicitudes' : '/pedidos'} acciones={<Estado de={d.estado} />}
+    <Pantalla titulo={d.codigo} volver={usuario.rol === 'central' ? '/solicitudes' : '/pedidos'}
       pie={calificable && <Acciones><Link to={`/domicilio/${d.id}/calificar`} className={claseBoton()}><Star size={18} aria-hidden />Calificar el servicio</Link></Acciones>}>
       {entregado ? <Exito titulo="Pedido entregado" tono={saldo > 0 ? 'ambar' : 'verde'}>{saldo > 0 ? `Faltan ${pesos(saldo)} por recaudar.` : `${d.destinatario.nombre} ya lo recibió y todo quedó cobrado.`}</Exito>
         : <div className="flex grow flex-col items-center justify-center gap-3 py-4 text-center"><Ban size={56} strokeWidth={1.4} className="text-control" aria-hidden /><h2 className="text-[1.375rem] font-bold leading-7 tracking-tight">{d.estado === 'devuelto' ? 'Pedido devuelto' : 'Pedido cancelado'}</h2><p className="max-w-[34ch] text-suave">{db.eventos.filter((x) => x.domicilioId === d.id).at(-1)?.detalle}</p></div>}

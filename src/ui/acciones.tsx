@@ -7,7 +7,7 @@ import {
 import type { Domicilio, Medio } from '../dominio/tipos'
 import { useCuenta } from '../datos/sesion'
 import { Boton, Casilla, Dialogo, Dinero, EstadoDeMovil, FormPasos, Insignia, Lista, Nota, Opciones, Texto } from './base'
-import { MEDIOS, MOTIVOS, PAGADORES, hace, km as enKm, pesos } from './formato'
+import { MEDIOS, MOTIVOS, PAGADORES, hace, km as enKm, pesos, tramo } from './formato'
 import { ICONO } from './iconos'
 import { Paginas } from './pantalla'
 import { Trayecto } from './Trayecto'
@@ -96,7 +96,7 @@ function Asignar({ d, alCerrar }: PropsAccion) {
     .sort((a, b) => Number(!!a.impedimento) - Number(!!b.impedimento) || Number(b.oferto) - Number(a.oferto) || (a.km ?? 99) - (b.km ?? 99))
   const [elegido, setElegido] = useState<string | null>(null)
   const e = lista.find((x) => x.m.id === elegido)
-  const datos = ({ m, activos, km }: (typeof lista)[number]) => `${activos} de ${db.configuracion.limitePorMovil} servicios${m.ubicacion && km !== undefined ? ` · a ${enKm(km)}, ${hace(m.ubicacion.capturada, ahora)}` : ''}`
+  const datos = ({ m, activos, km }: (typeof lista)[number]) => `${activos} de ${db.configuracion.limitePorMovil} servicios${m.ubicacion && km !== undefined ? ` · a ${tramo(km)}, visto ${hace(m.ubicacion.capturada, ahora)}` : ''}`
   if (e)
     return (
       <Dialogo titulo={previa ? 'Confirmar reasignación' : 'Confirmar asignación'} alCerrar={() => setElegido(null)}>
@@ -115,7 +115,7 @@ function Asignar({ d, alCerrar }: PropsAccion) {
           {(x) => (
             <button type="button" disabled={!!x.impedimento} onClick={() => setElegido(x.m.id)} aria-label={`Elegir Móvil ${x.m.codigo}`} className="flex w-full items-center gap-3 text-left transition-colors enabled:hover:bg-azul-claro">
               <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-semibold">Móvil {x.m.codigo} <EstadoDeMovil de={estadoMovil(db, x.m, ahora)} activos={x.activos} />{x.oferto && <Insignia tono="verde">Ofertó</Insignia>}</span>
-                <span className="block truncate text-sm text-suave">{datos(x)}</span>{x.impedimento && <span className="block text-sm font-medium text-rojo-texto">{x.impedimento}</span>}</span>
+                <span className={`text-sm leading-4.5 text-suave ${x.impedimento ? 'block truncate' : 'line-clamp-2'}`}>{datos(x)}</span>{x.impedimento && <span className="block text-sm font-medium text-rojo-texto">{x.impedimento}</span>}</span>
               {!x.impedimento && <ChevronRight size={20} aria-hidden className="shrink-0 text-suave" />}
             </button>
           )}
@@ -175,7 +175,7 @@ function RegistrarPago({ d, alCerrar }: PropsAccion) {
   const [referencia, setReferencia] = useState('')
   const [confirmado, setConfirmado] = useState(false)
   return (
-    <Dialogo titulo={posterior ? `Registrar pago de ${d.codigo}` : `Registrar abono de ${d.codigo}`} alCerrar={alCerrar}>
+    <Dialogo titulo={posterior ? `Pago de ${d.codigo}` : `Abono de ${d.codigo}`} alCerrar={alCerrar}>
       <FormPasos enviar="Registrar" impedido={!importe} alEnviar={async () => { if (importe && (await hacer('registrarPago', { domicilioId: d.id, importe, medio, receptor, referencia, confirmado }, 'Pago registrado.'))) alCerrar() }} pasos={[
         <Fragment key="1">
           <p>Saldo del destinatario: <b>{pesos(saldoDestinatario(db, d.id))}</b>.{!posterior && ' El abono reduce el valor del producto.'}</p>

@@ -60,19 +60,26 @@ export function ProveedorGps({ children }: { children: ReactNode }) {
     }
     if (!('geolocation' in navigator)) { setError('Este dispositivo no ofrece ubicación.'); return }
     let ultimo = 0
+    let espera: ReturnType<typeof setTimeout> | undefined
     const w = navigator.geolocation.watchPosition(
       ({ coords: c, timestamp }) => {
         setError('')
         const marcha = (c.speed ?? 0) > EN_MARCHA
         setEnMarcha(marcha)
-        if (Date.now() - ultimo < INTERVALO) return
-        ultimo = Date.now()
-        enviar({ lat: c.latitude, lng: c.longitude, precision: Math.round(c.accuracy), rumbo: marcha && c.heading !== null && !Number.isNaN(c.heading) ? c.heading : undefined, capturada: timestamp })
+        const mandar = () => {
+          ultimo = Date.now()
+          enviar({ lat: c.latitude, lng: c.longitude, precision: Math.round(c.accuracy), rumbo: marcha && c.heading !== null && !Number.isNaN(c.heading) ? c.heading : undefined, capturada: timestamp })
+        }
+        // Entre envíos se guarda la más reciente: si se detiene, su última posición también llega.
+        clearTimeout(espera)
+        const falta = INTERVALO - (Date.now() - ultimo)
+        if (falta <= 0) mandar()
+        else espera = setTimeout(mandar, falta)
       },
       (e) => setError(e.code === e.PERMISSION_DENIED ? 'Sin permiso de ubicación. Actívalo en los ajustes del navegador y vuelve a intentarlo.' : 'No se pudo obtener la ubicación. Revisa el GPS.'),
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
     )
-    return () => navigator.geolocation.clearWatch(w)
+    return () => { clearTimeout(espera); navigator.geolocation.clearWatch(w) }
   }, [modo, permitido, usuario.id])
 
   return <Contexto.Provider value={{ modo, setModo, error, permitido, enMarcha, primero, setPrimero }}>{children}</Contexto.Provider>

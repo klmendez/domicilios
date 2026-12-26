@@ -9,6 +9,7 @@ import { useRutasServicios } from '../../mapa/servicios'
 import { marcaMovil, type Marca } from '../../mapa/tipos'
 import { DialogoAccion, type Accion } from '../../ui/acciones'
 import { BotonIcono, Datos, EstadoDeMovil, Incrustado, Nota, Segmentos, Telefono, claseBoton } from '../../ui/base'
+import { Cabecera } from '../../ui/cabecera'
 import { Ficha, useMapaServicio } from '../../ui/Ficha'
 import { diaLocal, hace, inicioDia } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
@@ -85,8 +86,9 @@ export function Operacion() {
   const cerrar = () => setSel(null)
   return (
     <div className="flex h-full">
+      <Cabecera titulo="Inicio" />
       <section aria-label="Servicios y móviles" className={`flex w-[22.5rem] shrink-0 flex-col border-r border-borde bg-white ${sel ? 'max-xl:hidden' : ''}`}>
-        <div className="px-4 pb-3 pt-4"><h1 className="mb-3 text-[1.625rem] font-bold leading-8 tracking-tight">Operación</h1>
+        <div className="px-4 py-3">
           <Segmentos etiqueta="Qué ver" valor={vista} alCambiar={setVista} opciones={[{ v: 'atender', t: 'Por atender', n: atender.length }, { v: 'curso', t: 'En curso', n: curso.length }, { v: 'moviles', t: 'Móviles' }]} /></div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-borde pt-1 [&_nav]:px-4">{lista}</div>
       </section>
@@ -126,7 +128,7 @@ export function InicioCentral() {
     ['Listos hoy', db.domicilios.filter((d) => d.estado === 'entregado' && (d.cerrado ?? 0) >= hoy).length, '/solicitudes?ver=entregado'], ['Libres', cuantos('disponible'), '/mapa'],
   ]
   return (
-    <Pantalla inicio titulo="Operación">
+    <Pantalla titulo="Inicio">
       <div className="grid grid-cols-4 divide-x divide-borde rounded-md border border-borde bg-white">
         {cifras.map(([t, n, a]) => <Link key={t} to={a} className="grid min-h-18 content-center justify-items-center gap-0.5 px-1 text-center active:bg-azul-claro"><span className="importe text-2xl leading-7">{n}</span><span className="text-xs leading-4 text-suave">{t}</span></Link>)}
       </div>
@@ -150,8 +152,9 @@ export function MapaCentral() {
   const { rutas } = useRutasServicios(servicios.map((d) => ({ d, ubicacion: x?.m.ubicacion })))
   const marcas = x ? [marcaMovil(db, x.m, ahora), ...paradas(db, x.m.id).map((p, i): Marca => ({ id: p.id, tipo: 'parada', numero: i + 1, siguiente: i === 0, lat: p.punto.lat, lng: p.punto.lng, texto: `Parada ${i + 1}: ${p.tipo} de ${p.domicilio.codigo}` }))] : moviles.map(({ m }) => marcaMovil(db, m, ahora))
   return (
-    <Pantalla titulo="Mapa" acciones={<Filtrar etiqueta="Filtrar móviles" className="w-34" valor={filtro} alCambiar={(f) => { setFiltro(f); setId(null) }} opciones={FILTROS.map(([v, t]): [string, string] => [v, `${t} (${cuantos(v)})`]) as [Filtro, string][]} />}>
+    <Pantalla titulo="Mapa">
       <div className="relative -mx-4 -my-3 min-h-60 grow">
+        <div className="absolute left-3 top-3 z-10 rounded-md shadow-flota"><Filtrar etiqueta="Filtrar móviles" className="w-36" valor={filtro} alCambiar={(f) => { setFiltro(f); setId(null) }} opciones={FILTROS.map(([v, t]): [string, string] => [v, `${t} (${cuantos(v)})`]) as [Filtro, string][]} /></div>
         <Mapa creditosArriba etiqueta="Móviles en el mapa" className="absolute! inset-0" marcas={marcas.filter((y): y is Marca => !!y)} rutas={rutas} elegido={id} seguible={x?.m.id} encuadre={`${filtro}${id ?? ''}`} margen={{ bottom: x ? 150 : 0 }} alElegir={(v) => { if (db.moviles.some((m) => m.id === v)) setId(v === id ? null : v) }} />
         {x && (
           <section aria-label={`Móvil ${x.m.codigo}`} className="absolute inset-x-3 bottom-8 z-10 animate-hoja rounded-lg bg-white p-3 shadow-flota">

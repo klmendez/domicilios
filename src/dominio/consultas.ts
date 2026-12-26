@@ -65,6 +65,13 @@ export function distanciaKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 12742 * Math.asin(Math.sqrt(h))
 }
 
+/** Lo que falta para llegar, sin pedirle nada a un servicio externo. La vía es más larga que la línea recta, sobre todo de cerca:
+    la relación se midió entre 60 sitios públicos de Popayán. El tiempo supone 25 km/h, con semáforos y tráfico. */
+export function cercania(rectaKm: number): { km: number; minutos: number } {
+  const km = Math.min(rectaKm * 1.7, rectaKm * 1.2 + 0.3)
+  return { km, minutos: Math.max(1, Math.round((km / 25) * 60)) }
+}
+
 /** Zona activa más cercana que cubre el punto. */
 export const zonaDe = (db: Db, p: { lat: number; lng: number }): Zona | undefined =>
   db.zonas
@@ -134,6 +141,7 @@ export function paradas(db: Db, movilId: string, primero?: string | null): Parad
 export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
   if (u.rol !== 'movil' || u.estado !== 'aprobada') return []
   if (db.alcance) return db.alcance.ofertables
+  const { ubicacion } = db.moviles.find((m) => m.id === u.id)!
   return db.domicilios
     .filter((d) => d.estado === 'aceptado')
     .map((d) => ({
@@ -141,10 +149,14 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
       codigo: d.codigo,
       zona: `${zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'} → ${nombreZona(db, d.zonaId)}`,
       distanciaKm: distanciaKm(d.recogida, d.entrega),
+      aRecogidaKm: ubicacion ? Math.round(distanciaKm(ubicacion, d.recogida) * 10) / 10 : null,
       tarifa: tarifa(d) ?? 0,
       ofertado: db.ofertas.some((o) => o.domicilioId === d.id && o.movilId === u.id),
     }))
 }
+
+/** Los mismos, primero los que quedan más cerca. */
+export const serviciosCercanos = (db: Db, u: Usuario) => [...serviciosOfertables(db, u)].sort((a, b) => (a.aRecogidaKm ?? 0) - (b.aRecogidaKm ?? 0))
 
 /** Historial del móvil: sin datos personales, porque el acceso termina con el servicio (RF10). */
 export const historialMovil = (db: Db, movilId: string): ServicioTerminado[] =>

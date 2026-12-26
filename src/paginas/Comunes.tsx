@@ -8,12 +8,11 @@ import { simularCorte } from '../datos/almacen'
 import { conServidor } from '../datos/servidor'
 import { useCuenta } from '../datos/sesion'
 import { CambiarMiClave } from '../ui/Acceso'
-import { useIdentidad } from '../ui/Armazon'
 import { Boton, Casilla, Datos, Nota, Segmentos, Tabla } from '../ui/base'
 import { fecha, fechaHora, hace, pesos } from '../ui/formato'
 import { ICONO } from '../ui/iconos'
 import { aplicarMovimiento, movimientoElegido } from '../ui/movimiento'
-import { Acciones, Avatar, Fila, Filas, Paginas, Pantalla } from '../ui/pantalla'
+import { Acciones, Fila, Filas, Numero, Paginas, Pantalla } from '../ui/pantalla'
 
 export function Avisos() {
   const { db, usuario, ahora, hacer } = useCuenta()
@@ -23,7 +22,7 @@ export function Avisos() {
   const lista = ver === 'nuevos' ? sinLeer : ver === 'domicilios' ? todos.filter((n) => n.domicilioId) : todos
   const visibles = new Set(domiciliosVisibles(db, usuario).map((d) => d.id))
   return (
-    <Pantalla titulo="Avisos" volver="/" pestanas={<Segmentos etiqueta="Qué avisos ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'todos', t: 'Todos' }, { v: 'nuevos', t: 'Sin leer', n: sinLeer.length }, { v: 'domicilios', t: 'Domicilios' }]} />}
+    <Pantalla titulo="Avisos" volver="/perfil" pestanas={<Segmentos etiqueta="Qué avisos ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'todos', t: 'Todos' }, { v: 'nuevos', t: 'Sin leer', n: sinLeer.length }, { v: 'domicilios', t: 'Domicilios' }]} />}
       pie={sinLeer.length > 0 && <Acciones><Boton variante="accion" icono={CheckCheck} onClick={() => hacer('marcarLeidas', {})}>Marcar como leídos</Boton></Acciones>}>
       <Paginas items={lista} alto={4.75} clave={ver} etiqueta="Avisos" icono={Bell} vacio="No tienes avisos aquí." llave={(n) => n.id}>
         {(n) => <Fila a={n.domicilioId && visibles.has(n.domicilioId) ? `/domicilio/${n.domicilioId}` : undefined}
@@ -36,15 +35,15 @@ export function Avisos() {
 
 /** `extras`: lo propio de cada perfil. */
 export function Cuenta({ extras, volver }: { extras?: ReactNode; volver?: string }) {
-  const { usuario, salir, enLinea } = useCuenta()
-  const { nombre, rol } = useIdentidad()
+  const { db, usuario, salir, enLinea } = useCuenta()
+  const sinLeer = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida).length
   const navegar = useNavigate()
   const [clave, setClave] = useState(false)
   const instalada = matchMedia('(display-mode: standalone)').matches
   return (
     <Pantalla titulo="Mi cuenta" volver={volver} pie={<Acciones><Boton variante="secundario" icono={LogOut} onClick={() => { salir(); navegar('/') }}>{conServidor ? 'Cerrar sesión' : 'Cambiar de perfil'}</Boton></Acciones>}>
-      <div className="flex items-center gap-3 pb-1"><Avatar nombre={nombre} className="size-12 text-lg" /><p className="min-w-0"><span className="block truncate text-[1.0625rem] font-bold">{nombre}</span><span className="block truncate text-sm text-suave">{rol}{usuario.usuario && ` · usuario ${usuario.usuario}`}</span></p></div>
       <Filas etiqueta="Opciones">
+        <Fila a="/avisos" icono={Bell} titulo="Avisos" despues={sinLeer > 0 && <Numero n={sinLeer} />} />
         <Fila a="/perfil/datos" icono={UserRound} titulo="Mis datos" />
         {extras}
         {conServidor && <Fila alTocar={() => setClave(true)} icono={KeyRound} titulo="Cambiar mi contraseña" />}
@@ -64,7 +63,7 @@ function MisDatos() {
       <Datos filas={[
         ...(e ? [['Negocio', e.nombre], ['Dirección', e.punto.direccion]] as [string, string][] : []),
         ...(m ? [['Móvil', m.codigo], ['Placa', m.placa], ['Identificación', m.identificacion]] as [string, string][] : []),
-        ['Nombre', usuario.nombre], ['Teléfono', usuario.telefono], ['Correo', usuario.correo], ['Desde', fecha(usuario.creado)],
+        ['Nombre', usuario.nombre], ...(usuario.usuario ? [['Usuario', usuario.usuario] as [string, string]] : []), ['Teléfono', usuario.telefono], ['Correo', usuario.correo], ['Desde', fecha(usuario.creado)],
       ]} />
       <Nota>Para corregir un dato, avisa a la central.</Nota>
     </Pantalla>

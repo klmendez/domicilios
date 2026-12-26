@@ -102,12 +102,11 @@ export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domici
   const [ver, setVer] = useState('datos')
   const actual = secciones.find((s) => s.id === ver) ?? secciones[0]
   if (accion && !pagina) return <DialogoAccion accion={accion} d={d} alCerrar={() => setAccion(null)} />
-  const H = pagina ? 'h1' : 'h2'
   return (
     <article className="flex h-full animate-vista flex-col px-5 *:shrink-0">
       <header className="flex items-start justify-between gap-3 pb-3 pt-4">
         <div className="min-w-0">
-          <H className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-bold tabular-nums tracking-tight ${pagina ? 'text-[1.625rem] leading-9' : 'text-lg'}`}>{d.codigo}<Estado de={d.estado} /></H>
+          {pagina ? <Estado de={d.estado} /> : <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-bold tabular-nums tracking-tight">{d.codigo}<Estado de={d.estado} /></h2>}
           <p className="mt-0.5 text-sm text-suave">{usuario.rol === 'central' && `${nombreEmprendimiento(db, d.emprendimientoId)} · `}{d.referencia && `Ref. ${d.referencia} · `}{fechaHora(d.creado)}</p>
         </div>
         {alCerrar && <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />}

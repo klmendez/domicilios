@@ -1,14 +1,13 @@
-import { ChevronRight, ChevronsLeft, ChevronsRight, CircleX, CloudOff, Hourglass, X, type LucideIcon } from 'lucide-react'
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { ChevronsLeft, ChevronsRight, CircleX, CloudOff, Hourglass, X, type LucideIcon } from 'lucide-react'
+import { Component, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { bandeja } from '../dominio/consultas'
 import { conexionSimuladaCortada, descartarDeCola, simularCorte } from '../datos/almacen'
 import { conServidor } from '../datos/servidor'
 import { useCuenta, useSesion } from '../datos/sesion'
 import { Boton, useEscritorio } from './base'
 import { SUBROLES } from './formato'
-import { ICONO_ROL, Marca } from './iconos'
-import { Avatar, Campana, Marco } from './pantalla'
+import { Cabecera, ConCabecera, Marco } from './cabecera'
 
 export interface Enlace { a: string; texto: string; icono: LucideIcon; pendientes?: number; destacado?: boolean }
 const CLAVE_MENU = 'domi-menu'
@@ -33,37 +32,20 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
   const [abierto, setAbierto] = useState(() => (localStorage.getItem(CLAVE_MENU) ?? (innerWidth >= 1280 ? '1' : '0')) === '1')
   const contenido = useRef<HTMLElement>(null)
   const { nombre, rol } = useIdentidad()
-  const IconoRol = ICONO_ROL[usuario.rol]
   const sinLeer = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida).length
   const conflictos = cola.filter((c) => c.actorId === usuario.id && c.error)
   const fila = 'relative flex min-h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors'
   const visible = abierto ? 'truncate' : 'sr-only'
-  const demo = !conServidor && <span className="rounded-sm bg-[#eaeef4] px-1.5 py-0.5 text-xs font-medium text-[#505c70]">Demo</span>
-  const persona = (
-    <Link to="/perfil" aria-label={`${rol}: ${nombre}. Abrir mi cuenta`} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md pr-2 text-left">
-      <Avatar nombre={nombre} className="size-11 text-base lg:size-9 lg:text-sm" />
-      <span className="min-w-0">
-        <span className="flex items-center gap-1 text-base font-bold leading-5 tracking-tight lg:text-sm"><span className="truncate">{nombre}</span><ChevronRight size={18} strokeWidth={2} className="shrink-0" aria-hidden /></span>
-        <span className="flex items-center gap-1 text-sm leading-5 text-suave lg:text-xs"><IconoRol size={14} strokeWidth={2} aria-hidden /><span className="truncate">{rol}</span></span>
-      </span>
-    </Link>
-  )
-  const identidad = (
-    <>
-      <div className="flex items-start justify-between"><Link to="/" aria-label="DOMI, ir al inicio"><Marca /></Link>{demo}</div>
-      <div className="mt-2 flex items-center justify-between gap-2">{persona}<span className="-mr-2"><Campana n={sinLeer} /></span></div>
-    </>
-  )
   const conBarra = !escritorio && abajo.some((e) => e.a === pathname)
 
   return (
-    <Marco.Provider value={{ identidad, quien: `${nombre} · ${rol}`, sinLeer, raices: (escritorio ? enlaces : abajo).map((e) => e.a) }}>
-    <div className="flex h-dvh overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
+    <div className="flex h-dvh flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
       <a href="#contenido" onClick={(e) => { e.preventDefault(); contenido.current?.focus() }} className="fixed left-2 top-2 z-50 -translate-y-20 rounded-md bg-white px-4 py-3 font-semibold shadow-flota focus:translate-y-0">Ir al contenido</a>
 
+      <ConCabecera quien={{ nombre, rol, avisos: sinLeer }} enlace="/perfil" raices={(escritorio ? enlaces : abajo).map((e) => e.a)}>
+      <div className="flex min-h-0 flex-1">
       {escritorio && (
         <aside className={`flex shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-borde bg-white px-3 py-4 transition-[width] duration-250 ease-natural ${abierto ? 'w-56' : 'w-17'}`}>
-          <Link to="/" aria-label="DOMI, ir al inicio" className="mb-5 flex h-11 items-center px-2">{abierto ? <Marca /> : <span className="overflow-hidden text-lg font-extrabold tracking-tight text-azul">Di</span>}</Link>
           <nav aria-label="Principal" className="grid gap-1">
             {enlaces.map((e) => (
               <NavLink key={e.a} to={e.a} end={e.a === '/'} title={abierto ? undefined : e.texto} className={({ isActive }) => `${fila} ${isActive ? 'bg-azul-claro font-semibold text-azul' : 'font-medium text-[#475467] hover:bg-fondo hover:text-tinta'}`}>
@@ -79,7 +61,6 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {escritorio && <header className="flex h-14 shrink-0 items-center gap-3 border-b border-borde bg-white pl-6 pr-4">{persona}<span className="ml-auto">{demo}</span><Campana n={sinLeer} /></header>}
         {!enLinea && (
           <p role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 bg-ambar-claro px-4 text-sm font-medium text-ambar-texto">
             <CloudOff size={16} aria-hidden /><span className="py-2.5">Sin conexión.{cola.length > 0 && ` ${cola.length === 1 ? '1 cambio' : `${cola.length} cambios`} por enviar.`}</span>
@@ -109,16 +90,18 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
           </nav>
         )}
       </div>
+      </div>
+      </ConCabecera>
     </div>
-    </Marco.Provider>
   )
 }
 
 export function PantallaEstado({ icono: Icono, titulo, children, accion }: { icono: LucideIcon; titulo: string; children: ReactNode; accion?: ReactNode }) {
+  const { barra } = useContext(Marco)
   return (
     <main className="mx-auto grid min-h-full max-w-sm content-center justify-items-center gap-3 p-6 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-azul-claro text-azul"><Icono size={26} strokeWidth={1.8} aria-hidden /></span>
-      <h1 className="text-[1.375rem] font-bold leading-7 tracking-tight">{titulo}</h1><div className="text-suave">{children}</div>{accion}
+      {barra ? <Cabecera titulo={titulo} /> : <h1 className="text-[1.375rem] font-bold leading-7 tracking-tight">{titulo}</h1>}<div className="text-suave">{children}</div>{accion}
     </main>
   )
 }

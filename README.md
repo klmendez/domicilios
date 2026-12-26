@@ -86,6 +86,11 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 - En el celular cada tarea es una ruta propia. La barra inferior solo aparece en las pestañas principales, nunca en medio de una tarea.
 - En uso normal ninguna pantalla se desplaza, desde 360 × 640: los formularios van por pasos y las listas, por páginas (`Paginas`). El desplazamiento queda como respaldo con letra ampliada, teclado abierto o pantallas más bajas; no lo ocultes con `overflow: hidden`.
 - En computador la central trabaja con lista, mapa y panel a la vez.
+- La cabecera es una sola para todos (`src/ui/cabecera.tsx`): icono o flecha, nombre de la pantalla y usuario. Cada pantalla solo escribe su nombre; no agregues otro título debajo.
+
+### A cuánto está el domiciliario
+
+Antes de asignar, el móvil ve la distancia y el tiempo hasta la recogida, nunca la dirección. La distancia sale de su última ubicación, redondeada a 100 m. La vía y los minutos son un cálculo propio (`cercania` en `consultas.ts`): supone 25 km/h y no conoce el tráfico. Así la ubicación real no se envía a un servicio de rutas.
 
 Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
 

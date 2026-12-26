@@ -1,7 +1,13 @@
 import type { EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol } from '../dominio/tipos'
-import type { EstadoMovil } from '../dominio/consultas'
+import { cercania, type EstadoMovil } from '../dominio/consultas'
 
 export const pesos = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-CO')}`
+/** Cuánto falta para llegar: "2,9 km · unos 7 min". Recibe la distancia en línea recta. */
+export function tramo(rectaKm: number) {
+  if (rectaKm < 0.1) return 'menos de 100 m'
+  const { km: via, minutos } = cercania(rectaKm)
+  return `${km(via)} · unos ${minutos} min`
+}
 /** Distancia con coma decimal: 2,6 km. */
 export const km = (n: number) => `${n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
 export const fechaHora = (t: number) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })

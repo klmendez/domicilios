@@ -11,7 +11,8 @@ import type { Marca as MarcaMapa } from '../mapa/tipos'
 import { PantallaEstado } from '../ui/Armazon'
 import { Boton, Nota, claseBoton, useEscritorio } from '../ui/base'
 import { fechaHora, hace, pesos } from '../ui/formato'
-import { ICONO, Marca } from '../ui/iconos'
+import { ConCabecera } from '../ui/cabecera'
+import { ICONO } from '../ui/iconos'
 import { Acciones, Exito, Fila, Filas, Pantalla, Redondo } from '../ui/pantalla'
 import { Progreso } from '../ui/Trayecto'
 
@@ -28,8 +29,8 @@ export function Seguimiento() {
   if (v === undefined) return <p role="status" className="grid h-dvh animate-brillo place-items-center text-suave">{conectado ? 'Buscando tu pedido…' : 'Sin conexión. Se volverá a intentar.'}</p>
   if (!v) return <div className="h-dvh"><PantallaEstado icono={Link2Off} titulo="Este enlace ya no funciona" accion={!conServidor && <Link to="/" className={claseBoton('secundario')}>Volver a la demo</Link>}>Venció o fue cambiado por seguridad. Pide uno nuevo al negocio que te vendió.</PantallaEstado></div>
   return (
-    <main className="h-dvh pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
-      <Partes v={v} token={token} conectado={conectado && enLinea} actualizar={actualizar} />
+    <main className="flex h-dvh flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+      <ConCabecera quien={{ nombre: v.codigo, rol: 'Cliente' }}><div className="min-h-0 flex-1"><Partes v={v} token={token} conectado={conectado && enLinea} actualizar={actualizar} /></div></ConCabecera>
     </main>
   )
 }
@@ -76,7 +77,7 @@ function Partes(p: P) {
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
   )
-  return escritorio ? <div className="flex h-full"><div className="flex w-[27rem] shrink-0 flex-col border-r border-borde bg-white"><div className="flex items-start justify-between px-8 pt-6"><Marca />{!conServidor && <Link to="/" className="py-2 text-sm font-medium text-suave hover:text-azul">Volver a la demo</Link>}</div><div className="min-h-0 flex-1">{rutas}</div></div><div className="relative flex-1">{mapa}</div></div> : rutas
+  return escritorio ? <div className="flex h-full"><div className="flex w-[27rem] shrink-0 flex-col border-r border-borde bg-white"><div className="min-h-0 flex-1">{rutas}</div></div><div className="relative flex-1">{mapa}</div></div> : rutas
 }
 
 function Estado({ v, conectado, base, vigente, mapa }: P & { base: string; vigente: boolean; mapa: React.ReactNode }) {
@@ -84,9 +85,9 @@ function Estado({ v, conectado, base, vigente, mapa }: P & { base: string; vigen
   const entregado = v.estado === 'entregado'
   const recibible = !v.recepcionConfirmada && (v.estado === 'recogido' || entregado)
   return (
-    <Pantalla titulo={TITULAR[v.estado] ?? 'Tu pedido tuvo un cambio'} detalle={`${v.codigo} · de ${v.negocio}`} acciones={!conServidor && mapa && <Link to="/" className={`${claseBoton('texto')} px-2!`}>Demo</Link>}
+    <Pantalla titulo={TITULAR[v.estado] ?? 'Tu pedido tuvo un cambio'}
       pie={<Acciones>{recibible && <Link to={`${base}/recibir`} className={claseBoton()}>{entregado ? 'Confirmar que lo recibí' : 'Ya tengo mi pedido'}</Link>}<Link to={`${base}/ayuda`} className={claseBoton('secundario')}><CircleHelp size={18} strokeWidth={1.9} aria-hidden />Ayuda</Link></Acciones>}>
-      {entregado ? <Exito titulo="¡Llegó tu pedido!">{v.recepcionConfirmada ? 'Gracias por confirmar que lo recibiste.' : `${v.negocio} agradece tu compra.`}</Exito> : mapa && <div className="relative -mx-4 -mt-1 min-h-40 grow basis-0">{mapa}</div>}
+      {entregado ? <Exito titulo="¡Llegó tu pedido!">{v.recepcionConfirmada ? 'Gracias por confirmar que lo recibiste.' : `${v.negocio} agradece tu compra.`}</Exito> : mapa && <div className="relative -mx-4 -mt-3 min-h-40 grow basis-0">{mapa}</div>}
       <Progreso estado={v.estado} corto />
       {!conectado && <Nota tono="ambar">Sin conexión. Ves los últimos datos recibidos.</Nota>}
       {v.ubicacion ? <p className={`flex items-center gap-2 text-sm font-medium ${vigente ? 'text-azul' : 'text-ambar-texto'}`}><ICONO.moviles size={18} strokeWidth={1.9} aria-hidden />{v.movil} · {vigente ? 'ubicación' : 'última ubicación'} {hace(v.ubicacion.capturada, ahora)}{v.ubicacion.simulada && ' (simulada)'}</p>
