@@ -1,0 +1,38 @@
+import type { EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol } from '../dominio/tipos'
+import type { EstadoMovil } from '../dominio/consultas'
+
+export const pesos = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-CO')}`
+export const fechaHora = (t: number) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+export const fecha = (t: number) => new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })
+
+export function hace(t: number, ahora: number) {
+  const s = Math.max(0, Math.round((ahora - t) / 1000))
+  if (s < 60) return `hace ${s} s`
+  if (s < 3600) return `hace ${Math.floor(s / 60)} min`
+  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`
+  return `hace ${Math.floor(s / 86400)} d`
+}
+
+/** AAAA-MM-DD en hora local, para campos de fecha. */
+export function diaLocal(t: number) {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+export const inicioDia = (dia: string) => new Date(`${dia}T00:00:00`).getTime()
+export const finDia = (dia: string) => new Date(`${dia}T23:59:59.999`).getTime()
+
+export const ESTADOS: Record<EstadoDomicilio, string> = {
+  solicitado: 'Solicitado', cotizado: 'Cotizado', aceptado: 'Por asignar', asignado: 'En recogida', recogido: 'En camino',
+  entregado: 'Entregado', rechazado: 'Cotización rechazada', cancelado: 'Cancelado', novedad: 'Con novedad',
+  devolucion_en_curso: 'En devolución', devuelto: 'Devuelto',
+}
+export const ESTADOS_MOVIL: Record<EstadoMovil, string> = {
+  disponible: 'Disponible', ocupado: 'En servicio', sin_senal: 'Sin señal', desconectado: 'Desconectado',
+}
+export const MEDIOS: Record<Medio, string> = { efectivo: 'Efectivo', nequi: 'Nequi', daviplata: 'Daviplata', transferencia: 'Transferencia' }
+export const RECEPTORES: Record<Receptor, string> = { movil: 'Móvil', central: 'Central', emprendimiento: 'Emprendimiento' }
+export const SUBROLES: Record<Subrol, string> = { administracion: 'Administración', despacho: 'Despacho', caja: 'Caja' }
+export const PAGADORES: Record<QuienPaga, string> = { destinatario: 'Destinatario', emprendimiento: 'Emprendimiento', mixto: 'Entre los dos' }
+export const MOTIVOS: Record<MotivoNovedad, string> = {
+  cliente_ausente: 'Cliente ausente', direccion_errada: 'Dirección errada', cliente_rechaza: 'El cliente no recibe', otro: 'Otro',
+}

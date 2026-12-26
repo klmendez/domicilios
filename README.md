@@ -1,0 +1,103 @@
+# DOMI por AKORA
+
+Plataforma de domicilios para Popayán, según la *Especificación de requisitos y arquitectura v1.0*. Funciona de dos maneras con el mismo código:
+
+- **Conectada** a Supabase, con cuentas, contraseñas y varios equipos a la vez. Se activa si existen `VITE_SUPABASE_URL` y `VITE_SUPABASE_CLAVE_PUBLICA`.
+- **Demostración**, sin esas variables: datos ficticios guardados en el navegador y sin contraseñas.
+
+## Usarla
+
+```
+npm install
+npm run dev
+```
+
+Abre la dirección que aparece y entra con tu usuario o correo. La sesión es una por navegador: para probar varios perfiles a la vez usa ventanas de incógnito, otro navegador u otro equipo. En la demostración, en cambio, basta con una pestaña por perfil.
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Abre la aplicación para desarrollar |
+| `npm test` | Prueba las reglas, la seguridad del servidor y que servidor y demo den lo mismo |
+| `npm run build` | Revisa tipos y genera `dist/` |
+| `npm run preview` | Sirve `dist/` (necesario para probar la instalación como PWA) |
+| `npm run servidor:aplicar` | Aplica en Supabase las migraciones que falten |
+| `npm run servidor:cuentas` | Crea la administración, si no existe, y cuentas de prueba con pedidos de ejemplo |
+| `npm run servidor:quitar-pruebas` | Muestra qué datos de prueba borraría; con `-- --confirmar`, los borra |
+
+## Servidor
+
+Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. La contraseña de la base de datos solo la usan los comandos `servidor:*`; la aplicación nunca la recibe.
+
+- `supabase/migrations/`: tablas, reglas, lectura por perfil y permisos. Una migración ya aplicada no se edita: los cambios van en un archivo nuevo.
+- Las tablas están cerradas. La aplicación solo puede llamar a unas pocas funciones, que comprueban quién es la persona y qué puede hacer.
+- Se entra con usuario. Supabase exige un correo, así que cada cuenta tiene uno interno (`usuario@usuarios.domi.invalid`); el real se guarda en `usuarios` y también sirve para entrar.
+- No hay recuperación por correo: la administración pone una contraseña nueva desde Móviles, Emprendimientos o Configuración. Si la administración pierde la suya, se cambia desde el panel de Supabase.
+- Las acciones se procesan de una en una, y repetir una no duplica sus efectos.
+- Las pantallas reciben los servicios de los últimos 62 días y todo lo que siga pendiente. Lo anterior se conserva en la base de datos, pero aún no se consulta desde la aplicación.
+
+### Antes de usar datos reales
+
+1. Borra las pruebas con `npm run servidor:quitar-pruebas -- --confirmar`.
+2. Cambia la contraseña de la administración.
+3. En Supabase, en *Authentication*, desactiva el registro de usuarios nuevos: DOMI registra por su cuenta.
+4. Define copias de seguridad: el plan gratuito no las incluye y pausa los proyectos sin uso.
+5. Prepara el aviso y la autorización de tratamiento de datos personales.
+
+## Límites actuales
+
+- **En la demostración no hay servidor ni contraseñas**: no la uses con datos reales.
+- **El mapa y los recorridos usan servicios públicos sin garantía**: teselas de [OpenFreeMap](https://openfreemap.org) y rutas del servidor de demostración de [OSRM](https://project-osrm.org). Para operar, contrata proveedores y define las variables de abajo.
+- Al servicio de rutas solo se envían puntos de recogida y entrega, y posiciones simuladas. La ubicación real de un móvil no se le envía. El proveedor del mapa sí sabe qué zona se está mirando.
+- Si el servicio de rutas no responde, la aplicación lo dice y no dibuja ningún trazado.
+- **Las direcciones se ubican de forma aproximada**, con las calles y lugares de OpenStreetMap: en 159 direcciones conocidas de Popayán, la mitad quedó a menos de 20 metros, 9 de cada 10 a menos de 150 y unas pocas no se encontraron. Los barrios nuevos pueden faltar. La persona siempre puede corregir el punto en el mapa.
+- De los enlaces de Google Maps solo se usan las coordenadas que traen. Si un enlace trae solo el nombre, se busca entre los lugares propios. Los enlaces cortos necesitan el servidor: en la demostración no se abren.
+- El GPS funciona solo con la aplicación abierta en pantalla. El recorrido simulado siempre aparece rotulado y no existe en la versión conectada publicada.
+- Faltan: verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
+
+## Configuración del mapa
+
+Variables opcionales, en un archivo `.env`:
+
+| Variable | Qué define |
+| --- | --- |
+| `VITE_MAPA_TESELAS` | TileJSON de teselas vectoriales con esquema OpenMapTiles |
+| `VITE_MAPA_LETRAS` | Plantilla de las tipografías del mapa |
+| `VITE_RUTAS_URL` | Servicio compatible con la API `route` de OSRM |
+
+### Calles y lugares
+
+El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se envía a ningún servicio. Para actualizarlo con los cambios de OpenStreetMap, ejecuta `npm run mapa:actualizar` y luego `npm test`. Los datos son © colaboradores de OpenStreetMap, con [licencia ODbL](https://www.openstreetmap.org/copyright): hay que mantener el crédito que aparece en el mapa.
+
+## Cómo está organizada
+
+- `src/dominio/`: reglas de negocio sin interfaz. `motor.ts` recibe un comando y devuelve el estado nuevo, o lo rechaza entero. `consultas.ts` define qué ve cada perfil.
+- `src/datos/`: `servidor.ts` habla con Supabase; `almacen.ts` guarda los datos, los mantiene al día y maneja la cola sin conexión.
+- `src/estilos.css`: tokens del sistema de diseño (colores, radios, sombras, movimiento) y estilos de los marcadores.
+- `src/ui/`: componentes reutilizables. `base.tsx` tiene botones, formularios, estados y tablas; `iconos.tsx`, un icono por concepto; `Hoja.tsx`, el panel deslizante; `Ficha.tsx`, el detalle de un domicilio.
+- `src/mapa/`: estilo cartográfico, marcadores, rutas y movimiento sobre MapLibre. `direcciones.ts` interpreta y ubica direcciones; `enlaces.ts` lee enlaces de Google Maps.
+- `src/paginas/`: pantallas de cada perfil.
+- `pruebas/`: `paridad` lanza las mismas acciones al azar contra `motor.ts` y contra las migraciones, en un PostgreSQL local, y exige el mismo resultado. `acceso` prueba la seguridad. El resto cubre reglas, rutas y paradas.
+
+Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
+
+## Reglas supuestas, por confirmar con la empresa
+
+La especificación deja estos puntos abiertos. La demo eligió una opción para poder funcionar:
+
+| Tema | Qué hace la demo |
+| --- | --- |
+| Zonas y tarifas | Cuatro círculos y precios inventados; se editan en Configuración |
+| Horario | Avisa fuera de horario, pero no bloquea |
+| Transferencias al entregar | Van a la central o al emprendimiento, y caja las verifica |
+| Efectivo | Lo guarda el móvil y queda debiéndolo a la central |
+| Devolución | Reemplaza la tarifa original por un cobro único al emprendimiento, que fija despacho |
+| Cancelación | Gratis antes de asignar; después solo la central, con cobro opcional |
+| Diferencias al liquidar | Quedan como saldo pendiente, con explicación |
+| Comisión y mensualidad | Apagadas hasta configurar un acuerdo |
+| Pago al móvil por servicio | No se calcula: falta definir la regla |
+
+## Publicar
+
+`.github/workflows/publicar.yml` prueba, compila y publica en GitHub Pages con cada cambio en `main`. En el repositorio, elige *Settings → Pages → Source: GitHub Actions*.
+
+Sin más ajustes se publica la demostración. Para publicar la versión conectada, primero cambia las contraseñas de prueba; luego crea `VITE_SUPABASE_URL` y `VITE_SUPABASE_CLAVE_PUBLICA` en *Settings → Secrets and variables → Actions → Variables* y vuelve a ejecutar el flujo. La contraseña de la base de datos nunca va en GitHub.
