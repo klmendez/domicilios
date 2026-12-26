@@ -2,7 +2,7 @@
 // y a la función pública de seguimiento; aquí definen qué recibe cada pantalla.
 import type {
   Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, Punto,
-  ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona,
+  ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona, QuienPaga,
 } from './tipos'
 
 export const UBICACION_VIGENTE_MS = 60_000
@@ -203,3 +203,16 @@ export const nombreContraparte = (db: Db, tipo: TipoContraparte, id: string) =>
 
 /** Clave de la bandeja de avisos del usuario. */
 export const bandeja = (u: Usuario) => (u.rol === 'central' ? 'central' : u.id)
+
+export interface ClienteFrecuente { nombre: string; telefono: string; entrega: Punto; indicaciones: string; quienPaga: QuienPaga; veces: number }
+/** Destinatarios anteriores de un negocio, del más reciente al más antiguo, con su última dirección. */
+export function clientesFrecuentes(db: Db, emprendimientoId: string): ClienteFrecuente[] {
+  const r = new Map<string, ClienteFrecuente>()
+  for (const d of db.domicilios.filter((x) => x.emprendimientoId === emprendimientoId).sort((a, b) => b.creado - a.creado)) {
+    const clave = d.destinatario.telefono.replace(/\D/g, '').slice(-10)
+    const previo = r.get(clave)
+    if (previo) previo.veces++
+    else r.set(clave, { ...d.destinatario, entrega: d.entrega, indicaciones: d.indicaciones, quienPaga: d.quienPaga, veces: 1 })
+  }
+  return [...r.values()]
+}

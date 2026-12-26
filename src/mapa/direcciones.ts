@@ -283,7 +283,13 @@ export function crearCiudad(datos: Datos) {
         return { id: k, clase: 'via', titulo: v.nombre, detalle: d.cruce ? 'No encontramos ese cruce. Mira la vía en el mapa' : 'Escribe el número o mira la vía en el mapa', ...aGrados(cerca(v, puntos[puntos.length >> 1]).p) }
       })
   }
-  return { buscar, ubicar, describir, lugares }
+  /** Un nombre que de verdad es un sitio, no una palabra suelta que aparece en alguno. */
+  function esLugar(texto: string): boolean {
+    const q = palabras(texto).filter((t) => !VACIAS.has(t))
+    if (!q.length || q.join('').length < 5) return false
+    return indice.some((x) => x.l.rango > 1 && x.l.tipo !== 'Barrio' && q.every((t) => x.nombre.includes(t) || x.tipo.includes(t)) && q.filter((t) => x.nombre.includes(t)).length >= Math.min(2, x.nombre.filter((t) => !VACIAS.has(t)).length))
+  }
+  return { buscar, ubicar, describir, esLugar, lugares }
 }
 export type Ciudad = ReturnType<typeof crearCiudad>
 

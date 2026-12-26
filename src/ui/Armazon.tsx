@@ -2,13 +2,14 @@ import { Bell, CheckCheck, ChevronDown, ChevronsLeft, ChevronsRight, CircleX, Cl
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { bandeja, domiciliosVisibles } from '../dominio/consultas'
+import type { Rol } from '../dominio/tipos'
 import { conexionSimuladaCortada, descartarDeCola, simularCorte } from '../datos/almacen'
 import { conServidor } from '../datos/servidor'
 import { useCuenta, useSesion } from '../datos/sesion'
 import { CambiarMiClave } from './Acceso'
 import { Boton, BotonIcono, Casilla, Dialogo, Vacio } from './base'
 import { SUBROLES, hace } from './formato'
-import { Logo, Marca } from './iconos'
+import { ICONO_ROL, Logo, Marca } from './iconos'
 import { aplicarMovimiento, movimientoElegido } from './movimiento'
 
 export interface Enlace { a: string; texto: string; corto?: string; icono: LucideIcon; pendientes?: number; destacado?: boolean }
@@ -26,7 +27,8 @@ export function Armazon({ enlaces, maximoAbajo = 5, children }: { enlaces: Enlac
   const contenido = useRef<HTMLElement>(null)
   useEffect(() => setMenu(false), [pathname])
 
-  const nombre = useNombre()
+  const { nombre, rol } = useIdentidad()
+  const IconoRol = ICONO_ROL[usuario.rol]
   const sinLeer = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida).length
   const conflictos = cola.filter((c) => c.actorId === usuario.id && c.error)
   const sobran = enlaces.length > maximoAbajo
@@ -50,10 +52,6 @@ export function Armazon({ enlaces, maximoAbajo = 5, children }: { enlaces: Enlac
           ))}
         </nav>
         <div className="mt-auto grid gap-1 pt-4">
-          <button type="button" title="Avisos" className={lateral} onClick={() => setAvisos(true)}><Bell size={20} strokeWidth={1.8} className="shrink-0" aria-hidden /><span className={visible}>Avisos</span><Contador n={sinLeer} className={abierto ? 'ml-auto' : 'absolute -right-1 -top-1'} /></button>
-          <button type="button" title="Cuenta" className={lateral} onClick={() => setMenu(true)}>
-            <span aria-hidden className="-ml-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-white/15 text-xs font-bold text-white">{nombre.replace('Móvil ', '')[0]}</span><span className={visible}>{nombre}</span>
-          </button>
           <button type="button" title={abierto ? undefined : 'Ampliar el menú'} aria-expanded={abierto} className={lateral} onClick={() => { setAbierto(!abierto); localStorage.setItem(CLAVE_MENU, abierto ? '0' : '1') }}>
             {abierto ? <ChevronsLeft size={20} className="shrink-0" aria-hidden /> : <ChevronsRight size={20} className="shrink-0" aria-hidden />}<span className={visible}>{abierto ? 'Reducir el menú' : 'Ampliar el menú'}</span>
           </button>
@@ -62,11 +60,18 @@ export function Armazon({ enlaces, maximoAbajo = 5, children }: { enlaces: Enlac
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-borde bg-white pl-4 pr-1.5 pt-[env(safe-area-inset-top)] lg:hidden">
-          <Link to="/" className="flex min-h-11 items-center gap-2.5" aria-label="DOMI, ir al inicio"><Logo className="size-7" /><span className="text-base font-bold tracking-tight text-noche">DOMI</span></Link>
-          {!conServidor && <span className="rounded-sm bg-fondo px-1.5 py-0.5 text-xs text-suave">Demo</span>}
-          <button type="button" onClick={() => setMenu(true)} className="ml-auto flex min-h-11 min-w-0 items-center gap-1 rounded-md px-1 text-sm font-medium"><span className="truncate">{nombre}</span><ChevronDown size={16} className="shrink-0 text-suave" aria-hidden /></button>
-          <span className="relative"><BotonIcono icono={Bell} texto={sinLeer ? `Avisos, ${sinLeer} sin leer` : 'Avisos'} onClick={() => setAvisos(true)} />{sinLeer > 0 && <span aria-hidden className="pointer-events-none absolute right-0.5 top-0.5"><Contador n={sinLeer} /></span>}</span>
+        <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-borde bg-white pl-3 pr-1.5 pt-[env(safe-area-inset-top)] lg:h-13 lg:pl-6 lg:pr-4">
+          <Link to="/" className="grid size-11 shrink-0 place-items-center lg:hidden" aria-label="DOMI, ir al inicio"><Logo className="size-8" /></Link>
+          <button type="button" onClick={() => setMenu(true)} aria-label={`${rol}: ${nombre}. Abrir mi cuenta`} className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-1.5 text-left transition-colors hover:bg-fondo">
+            <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-md lg:size-8 ${COLOR_ROL[usuario.rol]}`}><IconoRol size={19} strokeWidth={1.9} /></span>
+            <span className="min-w-0 lg:flex lg:items-center lg:gap-2.5">
+              <span className="block truncate text-sm font-semibold leading-5">{nombre}</span>
+              <span className={`block truncate text-xs font-semibold leading-4 lg:rounded-sm lg:px-1.5 lg:py-1 ${TEXTO_ROL[usuario.rol]}`}>{rol}</span>
+            </span>
+            <ChevronDown size={16} className="shrink-0 text-suave" aria-hidden />
+          </button>
+          {!conServidor && <span className="ml-auto rounded-sm bg-fondo px-1.5 py-0.5 text-xs text-suave">Demo</span>}
+          <span className={`relative ${conServidor ? 'ml-auto' : ''}`}><BotonIcono icono={Bell} texto={sinLeer ? `Avisos, ${sinLeer} sin leer` : 'Avisos'} onClick={() => setAvisos(true)} />{sinLeer > 0 && <span aria-hidden className="pointer-events-none absolute right-0 top-0"><Contador n={sinLeer} /></span>}</span>
         </header>
 
         {!enLinea && (
@@ -99,6 +104,7 @@ export function Armazon({ enlaces, maximoAbajo = 5, children }: { enlaces: Enlac
 
       {menu && (
         <Dialogo titulo={nombre} alCerrar={() => setMenu(false)}>
+          <p className="mb-3 text-sm text-suave">Entraste como <b className="font-semibold text-tinta">{rol}</b>{usuario.usuario && <>, con el usuario <b className="font-semibold text-tinta">{usuario.usuario}</b></>}.</p>
           <nav aria-label="Más opciones" className="mb-2 grid lg:hidden">
             {enlaces.slice(abajo.length).map((e) => <Link key={e.a} to={e.a} onClick={() => setMenu(false)} className="flex min-h-12 items-center gap-3 border-b border-borde font-medium"><e.icono size={20} strokeWidth={1.8} className="text-azul" aria-hidden />{e.texto}</Link>)}
           </nav>
@@ -110,11 +116,15 @@ export function Armazon({ enlaces, maximoAbajo = 5, children }: { enlaces: Enlac
   )
 }
 
-export function useNombre() {
+const COLOR_ROL: Record<Rol, string> = { emprendimiento: 'bg-naranja-claro text-naranja-texto', movil: 'bg-azul-claro text-azul', central: 'bg-noche text-white' }
+const TEXTO_ROL: Record<Rol, string> = { emprendimiento: 'text-naranja-texto lg:bg-naranja-claro', movil: 'text-azul lg:bg-azul-claro', central: 'text-[#505c70] lg:bg-[#eef1f5]' }
+/** Quién entró y con qué tipo de usuario. */
+function useIdentidad() {
   const { db, usuario } = useCuenta()
-  if (usuario.rol === 'movil') return `Móvil ${db.moviles.find((m) => m.id === usuario.id)!.codigo}`
-  if (usuario.rol === 'emprendimiento') return db.emprendimientos.find((e) => e.id === usuario.id)!.nombre
-  return usuario.subrol && SUBROLES[usuario.subrol] !== usuario.nombre ? `${usuario.nombre} · ${SUBROLES[usuario.subrol]}` : usuario.nombre
+  if (usuario.rol === 'movil') return { nombre: `Móvil ${db.moviles.find((m) => m.id === usuario.id)!.codigo}`, rol: 'Domiciliario' }
+  if (usuario.rol === 'emprendimiento') return { nombre: db.emprendimientos.find((e) => e.id === usuario.id)!.nombre, rol: 'Negocio' }
+  const permiso = SUBROLES[usuario.subrol!]
+  return { nombre: usuario.nombre, rol: permiso === usuario.nombre ? 'Central' : `Central · ${permiso}` }
 }
 
 export function Preferencias() {

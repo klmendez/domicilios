@@ -86,7 +86,13 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
     setAbierta(r.length > 0 && !unica && document.activeElement === entrada.current)
   }
   // Lo escrito antes de que cargaran los datos también se busca.
-  useEffect(() => { if (ciudad && ultimo.current.lat === null && ultimo.current.direccion) buscar(ultimo.current.direccion, ciudad) }, [ciudad])
+  useEffect(() => {
+    const { lat, direccion } = ultimo.current
+    if (!ciudad || lat !== null || !direccion) return
+    if (buscarEnlace(direccion)) return escrito(direccion)
+    buscar(direccion, ciudad)
+    if (ultimo.current.lat === null && document.activeElement !== entrada.current) setPista('Toca la dirección para elegir el sitio, o marca el mapa')
+  }, [ciudad])
 
   function escrito(texto: string) {
     const mio = ++turno.current
@@ -194,7 +200,7 @@ function Editor({ etiqueta, rotulo, tipo, valor, alCambiar, circulos }: Props & 
       <Campo etiqueta={rotulo} error={error || undefined} ayuda={leyendo ? 'Abriendo el enlace…' : 'Escribe la dirección o un lugar, o pega un enlace de Google Maps.'}>
         {(campo, a) => (
           <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cerrar() }}>
-            <input {...a} ref={entrada} id={campo} required value={valor.direccion} onChange={(e) => escrito(e.target.value)} onKeyDown={tecla} onFocus={(e) => { if (buscarEnlace(e.target.value)) e.target.select() }}
+            <input {...a} ref={entrada} id={campo} required value={valor.direccion} onChange={(e) => escrito(e.target.value)} onKeyDown={tecla} onFocus={(e) => { if (buscarEnlace(e.target.value)) e.target.select(); else if (valor.lat === null && lista.length) setAbierta(true) }}
               placeholder="Calle 5 # 6-20" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" className={`${CONTROL} pr-11!`}
               role="combobox" aria-expanded={abierta} aria-controls={`${id}-lista`} aria-autocomplete="list" aria-activedescendant={activa >= 0 ? `${id}-${activa}` : undefined} />
             {leyendo && <LoaderCircle size={18} aria-hidden className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-azul" />}

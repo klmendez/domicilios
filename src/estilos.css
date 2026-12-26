@@ -78,6 +78,9 @@
   letter-spacing: -0.02em;
 }
 
+/* Lo que se llenó solo queda marcado hasta que la persona lo toca. */
+[data-llenado] :is(input:not([type='checkbox'], [type='radio']), label:has(:checked)) { background: var(--color-naranja-claro); border-color: var(--color-naranja); }
+
 /* --------------------------------------------------------------- Mapa */
 .maplibregl-map { font: inherit; }
 .maplibregl-ctrl-attrib { font-size: 11px; }

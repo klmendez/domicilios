@@ -51,6 +51,9 @@ Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. 
 - Si el servicio de rutas no responde, la aplicación lo dice y no dibuja ningún trazado.
 - **Las direcciones se ubican de forma aproximada**, con las calles y lugares de OpenStreetMap: en 159 direcciones conocidas de Popayán, la mitad quedó a menos de 20 metros, 9 de cada 10 a menos de 150 y unas pocas no se encontraron. Los barrios nuevos pueden faltar. La persona siempre puede corregir el punto en el mapa.
 - De los enlaces de Google Maps solo se usan las coordenadas que traen. Si un enlace trae solo el nombre, se busca entre los lugares propios. Los enlaces cortos necesitan el servidor: en la demostración no se abren.
+- **El dictado depende del navegador.** Chrome puede enviar el audio al servicio de voz de su fabricante; la pantalla lo avisa. Donde no existe, el botón no aparece y queda el micrófono del teclado. No se ha probado en celulares reales.
+- **No se reciben archivos de audio**: transcribirlos exige contratar un servicio y llamarlo desde el servidor, para no publicar su clave.
+- El mensaje escrito o pegado se interpreta en el propio equipo, con reglas. Puede equivocarse: lo que llena queda marcado para revisar y nada se envía solo.
 - El GPS funciona solo con la aplicación abierta en pantalla. El recorrido simulado siempre aparece rotulado y no existe en la versión conectada publicada.
 - Faltan: verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
 
@@ -70,7 +73,7 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 
 ## Cómo está organizada
 
-- `src/dominio/`: reglas de negocio sin interfaz. `motor.ts` recibe un comando y devuelve el estado nuevo, o lo rechaza entero. `consultas.ts` define qué ve cada perfil.
+- `src/dominio/`: reglas de negocio sin interfaz. `motor.ts` recibe un comando y devuelve el estado nuevo, o lo rechaza entero. `consultas.ts` define qué ve cada perfil. `mensaje.ts` saca los datos de un pedido escrito o dictado.
 - `src/datos/`: `servidor.ts` habla con Supabase; `almacen.ts` guarda los datos, los mantiene al día y maneja la cola sin conexión.
 - `src/estilos.css`: tokens del sistema de diseño (colores, radios, sombras, movimiento) y estilos de los marcadores.
 - `src/ui/`: componentes reutilizables. `base.tsx` tiene botones, formularios, estados y tablas; `iconos.tsx`, un icono por concepto; `Hoja.tsx`, el panel deslizante; `Ficha.tsx`, el detalle de un domicilio.

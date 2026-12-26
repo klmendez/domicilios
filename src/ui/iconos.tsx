@@ -1,15 +1,17 @@
 // Un icono por concepto en toda la plataforma (Lucide, trazo de 1,75).
 import {
-  Ban, Bell, ChartNoAxesColumn, CircleCheck, CircleDollarSign, CircleX, ClipboardList, History, House, MapPin, Motorbike, Package, PackageCheck,
+  Ban, Bell, ChartNoAxesColumn, CircleCheck, CircleDollarSign, CircleX, ClipboardList, Headset, History, House, MapPin, Motorbike, Package, PackageCheck,
   Plus, Receipt, Route, Settings, Store, TriangleAlert, Undo2, User, UserSearch, Wallet, type LucideIcon,
 } from 'lucide-react'
-import type { EstadoDomicilio } from '../dominio/tipos'
+import type { EstadoDomicilio, Rol } from '../dominio/tipos'
 
 export const ICONO = {
   inicio: House, solicitudes: ClipboardList, domicilios: Package, moviles: Motorbike, emprendimientos: Store, ubicacion: MapPin, recorridos: Route,
   recaudos: Wallet, liquidaciones: Receipt, notificaciones: Bell, configuracion: Settings, novedades: TriangleAlert, perfil: User,
   reportes: ChartNoAxesColumn, auditoria: History, solicitar: Plus,
 } satisfies Record<string, LucideIcon>
+
+export const ICONO_ROL: Record<Rol, LucideIcon> = { emprendimiento: Store, movil: Motorbike, central: Headset }
 
 export const ICONO_ESTADO: Record<EstadoDomicilio, LucideIcon> = {
   solicitado: ClipboardList, cotizado: CircleDollarSign, aceptado: UserSearch, asignado: Store, recogido: Motorbike, entregado: CircleCheck,
