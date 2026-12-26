@@ -31,7 +31,7 @@ Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. 
 - `supabase/migrations/`: tablas, reglas, lectura por perfil y permisos. Una migración ya aplicada no se edita: los cambios van en un archivo nuevo.
 - Las tablas están cerradas. La aplicación solo puede llamar a unas pocas funciones, que comprueban quién es la persona y qué puede hacer.
 - Se entra con usuario. Supabase exige un correo, así que cada cuenta tiene uno interno (`usuario@usuarios.domi.invalid`); el real se guarda en `usuarios` y también sirve para entrar.
-- No hay recuperación por correo: la administración pone una contraseña nueva desde Móviles, Emprendimientos o Configuración. Si la administración pierde la suya, se cambia desde el panel de Supabase.
+- No hay recuperación por correo: la administración cambia la de cualquier cuenta en *Configuración → Usuarios y contraseñas*, y se cierran sus sesiones. Si la administración pierde la suya, se cambia desde el panel de Supabase.
 - Las acciones se procesan de una en una, y repetir una no duplica sus efectos.
 - Las pantallas reciben los servicios de los últimos 62 días y todo lo que siga pendiente. Lo anterior se conserva en la base de datos, pero aún no se consulta desde la aplicación.
 
@@ -100,4 +100,4 @@ La especificación deja estos puntos abiertos. La demo eligió una opción para 
 
 `.github/workflows/publicar.yml` prueba, compila y publica en GitHub Pages con cada cambio en `main`. En el repositorio, elige *Settings → Pages → Source: GitHub Actions*.
 
-Sin más ajustes se publica la demostración. Para publicar la versión conectada, primero cambia las contraseñas de prueba; luego crea `VITE_SUPABASE_URL` y `VITE_SUPABASE_CLAVE_PUBLICA` en *Settings → Secrets and variables → Actions → Variables* y vuelve a ejecutar el flujo. La contraseña de la base de datos nunca va en GitHub.
+Se publica la versión conectada: el flujo lleva la dirección y la clave pública de Supabase, que son visibles en cualquier página. Para publicar la demostración, quita esas dos líneas. La contraseña de la base de datos y la clave secreta nunca van en GitHub.

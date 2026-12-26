@@ -24,11 +24,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # Sin estas variables del repositorio se publica la demostración; con ellas, la versión conectada.
+      # Datos públicos: van dentro de la página y no dan acceso por sí solos. Sin ellos se publicaría la demostración.
+      # Las contraseñas y la clave secreta de Supabase nunca van aquí.
       - run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_CLAVE_PUBLICA: ${{ vars.VITE_SUPABASE_CLAVE_PUBLICA }}
+          VITE_SUPABASE_URL: https://keptxucturbbwkwnfkgv.supabase.co
+          VITE_SUPABASE_CLAVE_PUBLICA: sb_publishable_FVwtsC_240v0Vpn0zEEAmg_Rxa6Vwy5
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

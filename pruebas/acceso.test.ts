@@ -114,7 +114,16 @@ describe('acceso al servidor', () => {
     const abre = async (id: string, clave: string) => (await pg.query<{ v: boolean }>('select encrypted_password = extensions.crypt($2, encrypted_password) v from auth.users where id = $1', [id, clave])).rows[0].v
     expect(await abre(negocios[1], CLAVE)).toBe(true)
     await expect(llamar(pg, negocios[1], 'cambiar_mi_clave', { actual: 'otra', nueva: 'nueva-clave' })).rejects.toThrow(/actual no es correcta/)
+    await expect(llamar(pg, negocios[1], 'cambiar_mi_clave', { actual: CLAVE, nueva: CLAVE })).rejects.toThrow(/distinta/)
+    // Quien hubiera entrado con la contraseña anterior queda fuera; la sesión propia y las de otros siguen.
+    const sesion = async (u: string) => (await pg.query<{ id: string }>('insert into auth.sessions (user_id) values ($1) returning id', [u])).rows[0].id
+    const [mia, robada, ajena] = [await sesion(negocios[1]), await sesion(negocios[1]), await sesion(negocios[0])]
+    await pg.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ session_id: mia })])
     await llamar(pg, negocios[1], 'cambiar_mi_clave', { actual: CLAVE, nueva: 'nueva-clave' })
+    await pg.query("select set_config('request.jwt.claims', '', false)")
+    const quedan = (await pg.query<{ id: string }>('select id from auth.sessions')).rows.map((x) => x.id)
+    expect(quedan).toEqual(expect.arrayContaining([mia, ajena]))
+    expect(quedan).not.toContain(robada)
     expect(await abre(negocios[1], 'nueva-clave')).toBe(true)
     for (const quien of [negocios[0], despacho, caja]) await expect(llamar(pg, quien, 'restablecer_clave', { usuario_id: admin, nueva: 'tomada-123' })).rejects.toThrow(/permiso/)
     await expect(llamar(pg, despacho, 'crear_cuenta_central', { usuario: 'intruso', clave: CLAVE, nombre: 'X', correo: 'x@demo.invalid', telefono: '', subrol: 'administracion' })).rejects.toThrow(/permiso/)

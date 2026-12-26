@@ -1,18 +1,18 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import type { Subrol, Usuario, Zona } from '../../dominio/tipos'
+import type { Subrol, Zona } from '../../dominio/tipos'
 import { conServidor } from '../../datos/servidor'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { Boton, Casilla, Dialogo, Dinero, Insignia, Lista, Pagina, Superficie, Texto } from '../../ui/base'
-import { NuevaCuentaCentral, RestablecerClave } from '../../ui/Acceso'
+import { Contrasenas, NuevaCuentaCentral } from '../../ui/Acceso'
 import { SUBROLES, pesos } from '../../ui/formato'
 
 export function Configuracion() {
   const { db, usuario, hacer } = useCuenta()
   const [c, setC] = useState(db.configuracion)
   const [zona, setZona] = useState<Zona | 'nueva' | null>(null)
-  const [persona, setPersona] = useState<Usuario | 'nueva' | null>(null)
+  const [persona, setPersona] = useState(false)
   const numero = (k: 'limitePorMovil' | 'vigenciaCotizacionMin' | 'vigenciaEnlaceHoras') => ({ type: 'number', min: 1, required: true, valor: String(c[k] || ''), alCambiar: (v: string) => setC({ ...c, [k]: Number(v) }) })
   return (
     <Pagina titulo="Configuración" detalle="Valores de ejemplo: la empresa debe confirmar los definitivos.">
@@ -40,17 +40,19 @@ export function Configuracion() {
             ))}
           </ul>
         </Superficie>
-        <Superficie titulo="Permisos del equipo" accion={conServidor && <Boton variante="texto" icono={Plus} className="-mr-2" onClick={() => setPersona('nueva')}>Agregar persona</Boton>}>
+        <div className="grid gap-3 lg:gap-5">
+        {conServidor && <Contrasenas />}
+        <Superficie titulo="Permisos del equipo" accion={conServidor && <Boton variante="texto" icono={Plus} className="-mr-2" onClick={() => setPersona(true)}>Agregar persona</Boton>}>
           <div className="grid gap-4">
             {db.usuarios.filter((u) => u.rol === 'central').map((u) => (
               <div key={u.id}><Lista etiqueta={u.usuario ? `${u.nombre} (${u.usuario})` : u.nombre} valor={u.subrol!} disabled={u.id === usuario.id} ayuda={u.id === usuario.id ? 'No puedes cambiar tus propios permisos.' : undefined}
-                alCambiar={(subrol: Subrol) => void hacer('cambiarSubrol', { usuarioId: u.id, subrol }, 'Permisos actualizados.')} opciones={SUBROLES} />
-                {conServidor && u.id !== usuario.id && <Boton variante="texto" className="-ml-2" onClick={() => setPersona(u)} aria-label={`Cambiar la contraseña de ${u.nombre}`}>Cambiar contraseña</Boton>}</div>
+                alCambiar={(subrol: Subrol) => void hacer('cambiarSubrol', { usuarioId: u.id, subrol }, 'Permisos actualizados.')} opciones={SUBROLES} /></div>
             ))}
           </div>
         </Superficie>
+        </div>
       </div>
-      {persona === 'nueva' ? <NuevaCuentaCentral alCerrar={() => setPersona(null)} /> : persona && <RestablecerClave u={persona} alCerrar={() => setPersona(null)} />}
+      {persona && <NuevaCuentaCentral alCerrar={() => setPersona(false)} />}
       {zona && <FormZona z={zona === 'nueva' ? null : zona} alCerrar={() => setZona(null)} />}
     </Pagina>
   )
