@@ -42,9 +42,22 @@ export function ControlGps() {
 }
 
 /** Disponible o no, con un toque. */
-export function Disponibilidad() {
+export function Disponibilidad({ enInicio = false }: { enInicio?: boolean }) {
   const { db, usuario } = useCuenta()
   const m = db.moviles.find((x) => x.id === usuario.id)!
+  const estado = m.disponible ? 'Estás disponible' : 'No disponible'
+  if (enInicio) return (
+    <div className="jornada-movil flex min-h-11 shrink-0 items-center justify-between gap-2">
+      <h1 className="text-xl font-bold tracking-tight text-noche lg:text-2xl">Móvil {m.codigo}</h1>
+      <div className="flex items-center gap-3">
+        <span aria-live="polite" className={`flex items-center gap-1.5 text-sm font-semibold ${m.disponible ? 'text-verde-texto' : 'text-suave'}`}>
+          <span aria-hidden className={`size-2 rounded-full ${m.disponible ? 'bg-verde' : 'bg-control'}`} />
+          {estado}
+        </span>
+        <InterruptorDisponible sinAviso />
+      </div>
+    </div>
+  )
   return (
     <div className="flex items-center justify-between gap-4">
       <div><p className="text-base font-bold">{m.disponible ? 'Estás disponible' : 'No estás disponible'}</p><p className="text-sm text-suave">{m.disponible ? 'La central puede asignarte servicios.' : 'Actívate para recibir servicios.'}</p></div>
@@ -52,10 +65,10 @@ export function Disponibilidad() {
     </div>
   )
 }
-function InterruptorDisponible() {
+function InterruptorDisponible({ sinAviso = false }: { sinAviso?: boolean }) {
   const { db, usuario, hacer } = useCuenta()
   const { disponible } = db.moviles.find((x) => x.id === usuario.id)!
-  return <Interruptor etiqueta="Disponible para recibir servicios" activo={disponible} alCambiar={() => hacer('cambiarDisponibilidad', { disponible: !disponible }, disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
+  return <Interruptor etiqueta="Disponible para recibir servicios" activo={disponible} alCambiar={() => hacer('cambiarDisponibilidad', { disponible: !disponible }, sinAviso ? undefined : disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
 }
 /** Cuánto falta para un punto desde donde está el móvil ahora. Con la ubicación vieja no se dice nada. */
 export function useFalta() {

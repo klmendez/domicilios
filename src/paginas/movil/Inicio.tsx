@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { bandeja, cobroAlRecoger, impedimentoMovil, porSitio, saldoDestinatario, serviciosActivos, serviciosCercanos, ubicacionVigente } from '../../dominio/consultas'
 import { useCuenta } from '../../datos/sesion'
 import { Casilla, Nota } from '../../ui/base'
-import { hace, pesos, tramo } from '../../ui/formato'
+import { hace, km, pesos, tramo } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
 import { AccesoCircular, AccionCircular, InicioApp } from '../../ui/inicio'
 import { Fila, Filas, Llamado, Pantalla } from '../../ui/pantalla'
@@ -26,25 +26,27 @@ export function Inicio() {
   const nuevo = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida && ahora - n.fecha < 10 * 60_000 && n.domicilioId !== lista[0]?.domicilio.id && activos.some((d) => d.id === n.domicilioId && d.estado === 'asignado')).at(-1)
   const anuncio = nuevo && activos.find((d) => d.id === nuevo.domicilioId)
   const pendientes = cola.filter((c) => !c.error && c.comando.tipo !== 'enviarUbicacion').length
-  const gps = error ? 'Sin permiso o sin señal de GPS' : modo === 'apagado' ? 'Se activa con tu disponibilidad' : m.ubicacion ? `Ubicación ${hace(m.ubicacion.capturada, ahora)}${ubicacionVigente(m.ubicacion, ahora) ? '' : ', desactualizada'}` : 'Buscando tu ubicación…'
+  const vigente = ubicacionVigente(m.ubicacion, ahora)
+  const gps = error ? 'Sin señal o permiso' : modo === 'apagado' ? 'En pausa'
+    : !m.ubicacion ? 'Buscando…' : vigente ? hace(m.ubicacion.capturada, ahora) : 'Desactualizada'
   const sitios = porSitio(lista)
   return (
-    <InicioApp nombre={`Móvil ${m.codigo}`} detalle="Mi jornada" titulo={sitios.length ? '¡Vamos a entregar!' : '¿Listo para salir?'}>
-      <div className="mt-4 shrink-0 rounded-2xl bg-white p-3 ring-1 ring-azul/10"><Disponibilidad /></div>
-      <div className="mt-2 grid shrink-0 gap-2 empty:hidden">
-      {anuncio ? <Llamado a={`/domicilio/${anuncio.id}`} icono={Bell} accion="Ver" tono="azul">Te asignaron {anuncio.codigo}</Llamado>
-        : pendientes > 0 && <Nota tono="ambar">{pendientes === 1 ? 'Un cambio guardado' : `${pendientes} cambios guardados`}, por enviar.</Nota>}
-      {!anuncio && !cerca && espera[0] && <Llamado a={espera.length > 1 ? '/disponibles' : `/disponible/${espera[0].id}`} icono={Hourglass} accion="Ver" tono="azul">{espera.length > 1 ? `Te ofreciste a ${espera.length} servicios` : `Te ofreciste a ${espera[0].codigo}`}<span className="block font-medium text-suave">Esperando a la central</span></Llamado>}
-      {!anuncio && cerca && <Llamado a={`/disponible/${cerca.id}`} icono={ICONO.domicilios} accion="Ver">{cerca.aRecogidaKm === null ? `La central necesita un domi en ${cerca.zona.split(' → ')[0]}` : <>La central necesita un domi<span className="block text-base font-bold">a {tramo(cerca.aRecogidaKm)}</span></>}</Llamado>}
+    <InicioApp encabezado={<Disponibilidad enInicio />}>
+      <div className="inicio-operacion flex min-h-16 flex-1 flex-col">
+        <div className="inicio-avisos mt-2 grid shrink-0 gap-2 empty:hidden">
+          {anuncio ? <Llamado a={`/domicilio/${anuncio.id}`} icono={Bell} accion="Ver" tono="azul">Te asignaron {anuncio.codigo}</Llamado>
+            : pendientes > 0 && <Nota tono="ambar">{pendientes === 1 ? 'Un cambio guardado' : `${pendientes} cambios guardados`}, por enviar.</Nota>}
+          {!anuncio && !cerca && espera[0] && <Llamado a={espera.length > 1 ? '/disponibles' : `/disponible/${espera[0].id}`} icono={Hourglass} accion="Ver" tono="azul">{espera.length > 1 ? `${espera.length} ofertas en espera` : `${espera[0].codigo} · En espera`}</Llamado>}
+          {!anuncio && cerca && <Llamado a={`/disponible/${cerca.id}`} icono={ICONO.domicilios} accion="Ver">{!vigente || cerca.aRecogidaKm === null ? `Recogida en ${cerca.zona.split(' → ')[0]}` : `Recogida a ${tramo(cerca.aRecogidaKm)}`}</Llamado>}
+        </div>
+        <AccionCircular a={sitios.length ? '/ruta' : m.disponible ? '/disponibles' : '/disponibilidad'} icono={sitios.length ? ICONO.recorridos : m.disponible ? PackagePlus : ICONO.moviles} titulo={sitios.length ? <>Ver mi <br />ruta</> : m.disponible ? <>Buscar <br />servicios</> : <>Activar <br />jornada</>} compacta={sitios.length > 0} />
       </div>
-      <AccionCircular a={sitios.length ? '/ruta' : m.disponible ? '/disponibles' : '/disponibilidad'} icono={sitios.length ? ICONO.recorridos : m.disponible ? PackagePlus : ICONO.moviles} titulo={sitios.length ? <>Ver mi<br />ruta</> : m.disponible ? <>Buscar<br />servicios</> : <>Activar<br />jornada</>} compacta={sitios.length > 0} />
-      {sitios.length > 0 ? <div className="shrink-0 rounded-[1.25rem] bg-white p-3.5 ring-1 ring-azul/10"><ProximaParada sitio={sitios[0]} total={sitios.length} /></div>
-        : activos.some((d) => d.estado === 'novedad') ? <Nota tono="ambar">La central está revisando tu novedad. Espera su decisión.</Nota>
-          : m.disponible && <p className="shrink-0 text-center text-sm text-suave">Te avisaremos cuando te asignen un servicio.</p>}
+      {sitios.length > 0 ? <div className="inicio-parada shrink-0 rounded-[1.25rem] bg-white p-3.5 ring-1 ring-azul/10"><ProximaParada sitio={sitios[0]} total={sitios.length} /></div>
+        : activos.some((d) => d.estado === 'novedad') && <Nota tono="ambar">La central está revisando tu novedad. Espera su decisión.</Nota>}
       <nav aria-label="Accesos rápidos" className="mt-3 grid shrink-0 grid-cols-3 gap-2 lg:gap-8">
-        <AccesoCircular a="/disponibles" icono={PackagePlus} titulo="Disponibles" numero={ofertas.length} detalle={ofertas[0]?.aRecogidaKm != null ? `A ${tramo(ofertas[0].aRecogidaKm)}` : undefined} />
+        <AccesoCircular a="/disponibles" icono={PackagePlus} titulo="Disponibles" numero={ofertas.length} detalle={vigente && ofertas[0]?.aRecogidaKm != null ? `A ${km(ofertas[0].aRecogidaKm)}` : undefined} />
         <AccesoCircular a="/servicios" icono={Wallet} titulo="Por cobrar" detalle={pesos(porCobrar)} numero={activos.length} />
-        <AccesoCircular a="/disponibilidad" icono={modo === 'apagado' || error ? MapPinned : Satellite} titulo="Ubicación" detalle={gps} aviso={!!error || (modo !== 'apagado' && !ubicacionVigente(m.ubicacion, ahora))} />
+        <AccesoCircular a="/disponibilidad" icono={modo === 'apagado' || error ? MapPinned : Satellite} titulo="Ubicación" detalle={gps} aviso={!!error || (modo !== 'apagado' && !vigente)} />
       </nav>
     </InicioApp>
   )

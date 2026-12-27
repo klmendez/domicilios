@@ -4,16 +4,18 @@ import { Link } from 'react-router-dom'
 import { Cabecera } from './cabecera'
 
 /** Los inicios comparten la composición, la acción dominante y los accesos secundarios. */
-export function InicioApp({ nombre, detalle, titulo, children }: { nombre: string; detalle: string; titulo: string; children: ReactNode }) {
+type CabeceraInicio = { nombre: string; detalle: string; titulo: string } | { encabezado: ReactNode }
+
+export function InicioApp({ children, ...cabecera }: CabeceraInicio & { children: ReactNode }) {
   return (
     <div className="inicio-app h-full overflow-y-auto overscroll-contain">
       <Cabecera titulo="" />
       <div className="inicio-app-contenido mx-auto flex min-h-full w-full max-w-xl flex-col px-5 py-5 sm:px-8 lg:max-w-3xl lg:px-12 lg:py-8">
-        <div className="shrink-0">
-          <p className="truncate text-sm font-semibold text-tinta lg:text-base">{nombre}</p>
-          <p className="text-[0.8125rem] text-suave lg:text-sm">{detalle}</p>
-          <h1 className="mt-4 text-[1.875rem] font-bold leading-[1.15] tracking-[-0.045em] text-noche lg:mt-6 lg:text-[2.5rem]">{titulo}</h1>
-        </div>
+        {'encabezado' in cabecera ? cabecera.encabezado : <div className="shrink-0">
+          <p className="truncate text-sm font-semibold text-tinta lg:text-base">{cabecera.nombre}</p>
+          <p className="text-[0.8125rem] text-suave lg:text-sm">{cabecera.detalle}</p>
+          <h1 className="mt-4 text-[1.875rem] font-bold leading-[1.15] tracking-[-0.045em] text-noche lg:mt-6 lg:text-[2.5rem]">{cabecera.titulo}</h1>
+        </div>}
         {children}
       </div>
     </div>
