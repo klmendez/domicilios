@@ -1,12 +1,12 @@
 // Saldos, movimientos y liquidaciones de una contraparte: los usan caja, móvil y emprendimiento.
-import { Receipt } from 'lucide-react'
+import { CircleCheck, Receipt, Wallet } from 'lucide-react'
 import { movimientosPendientes, nombreContraparte } from '../dominio/consultas'
 import type { Db, Liquidacion, TipoContraparte } from '../dominio/tipos'
 import { useCuenta } from '../datos/sesion'
-import { Insignia } from './base'
+import { Insignia, TONOS } from './base'
 import { fechaHora, pesos } from './formato'
 import { ICONO } from './iconos'
-import { Fila, Paginas } from './pantalla'
+import { Fila, Paginas, Redondo } from './pantalla'
 
 /** Explica un saldo con palabras, desde el punto de vista de quien lo lee. */
 export function textoSaldo(saldo: number, contraparte: string | null) {
@@ -15,7 +15,10 @@ export function textoSaldo(saldo: number, contraparte: string | null) {
   return saldo > 0 ? `${contraparte} debe a la central` : `La central debe a ${contraparte}`
 }
 export const Saldo = ({ saldo }: { saldo: number }) => (
-  <div><p className="text-sm text-suave">{textoSaldo(saldo, null)}</p><p className="importe text-[1.75rem] leading-9">{pesos(Math.abs(saldo))}</p></div>
+  <div className="flex min-w-0 items-center gap-3">
+    <Redondo icono={saldo === 0 ? CircleCheck : Wallet} className={`size-12! ${TONOS[saldo === 0 ? 'verde' : saldo > 0 ? 'naranja' : 'azul']}`} />
+    <div className="min-w-0"><p className="text-sm text-suave">{textoSaldo(saldo, null)}</p><p className="importe text-[1.75rem] leading-8">{pesos(Math.abs(saldo))}</p></div>
+  </div>
 )
 
 /** Movimientos como extracto: el signo se explica con palabras, no solo con color. */

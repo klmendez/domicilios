@@ -81,9 +81,8 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
             {abajo.map((e) => (
               <NavLink key={e.a} to={e.a} end className={({ isActive }) => `relative flex min-h-15 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs transition-colors ${isActive ? 'font-semibold text-azul' : 'font-medium text-suave'}`}>
                 {({ isActive }) => <>
-                  <span className={`relative grid place-items-center rounded-full ${e.destacado ? 'size-9 bg-azul text-white' : 'h-7 w-11'}`}><e.icono size={e.destacado ? 22 : 23} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden /><Contador n={e.pendientes ?? 0} className="absolute -right-1 -top-1" /></span>
+                  <span className={`relative grid place-items-center rounded-full ${e.destacado ? 'size-9 bg-azul text-white' : `h-8 w-13 transition-colors duration-200 ${isActive ? 'bg-azul-claro' : ''}`}`}><e.icono size={e.destacado ? 22 : 23} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden /><Contador n={e.pendientes ?? 0} className="absolute -right-1 -top-1" /></span>
                   <span className="max-w-full truncate px-0.5">{e.texto}</span>
-                  {isActive && <span aria-hidden className="absolute bottom-0.5 h-0.5 w-7 animate-vista rounded-full bg-naranja" />}
                 </>}
               </NavLink>
             ))}

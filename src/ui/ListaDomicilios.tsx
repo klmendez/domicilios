@@ -22,11 +22,11 @@ export const rutaCorta = (db: Parameters<typeof zonaDe>[0], d: Domicilio) => `${
 export function FilaDomicilio({ d, compacta }: { d: Domicilio; compacta?: boolean }) {
   const { db, usuario } = useCuenta()
   const esCentral = usuario.rol === 'central'
-  return <Fila a={`/domicilio/${d.id}`} icono={ICONO_ESTADO[d.estado]} titulo={`${d.codigo} · ${esCentral ? nombreEmprendimiento(db, d.emprendimientoId) : d.destinatario.nombre}`}
+  return <Fila a={`/domicilio/${d.id}`} icono={ICONO_ESTADO[d.estado]} tono={TONO_ESTADO[d.estado]} titulo={`${d.codigo} · ${esCentral ? nombreEmprendimiento(db, d.emprendimientoId) : d.destinatario.nombre}`}
     detalle={compacta ? undefined : esCentral ? rutaCorta(db, d) : d.entrega.direccion} despues={<Estado de={d.estado} solo />} />
 }
 
-const COLUMNAS = 'grid grid-cols-[5rem_11rem_minmax(0,1.2fr)_minmax(0,1fr)_6rem_5.5rem_8rem] items-center gap-x-4'
+const COLUMNAS = 'grid grid-cols-[4.5rem_10.5rem_minmax(0,1.2fr)_minmax(0,1fr)_5.5rem_5rem_8rem] items-center gap-x-3 xl:gap-x-4'
 /** Junto a un panel lateral: sin recorrido, que ya está en el detalle. */
 const BREVES = 'grid grid-cols-[5rem_11rem_minmax(0,1fr)_6rem_5.5rem_7rem] items-center gap-x-4'
 /** En computador, columnas con la acción al lado. En celular, filas que abren el detalle. */
@@ -41,12 +41,12 @@ export function ListaDomicilios({ domicilios, vacio, accionVacio, clave, breve }
   return (
     <>
       <Paginas items={domicilios} alto={escritorio ? 3.25 : 4.25} clave={clave} etiqueta="Domicilios" icono={ICONO.domicilios} vacio={vacio} accionVacio={accionVacio} llave={(d) => d.id}
-        cabecera={escritorio && <div aria-hidden className={`${columnas} border-b border-borde pb-2 text-xs font-medium text-suave`}><span>Código</span><span>Estado</span>{!breve && <span>Recorrido</span>}<span>{esCentral ? 'Emprendimiento' : 'Destinatario'}</span><span>Creado</span><span className="text-right">Domicilio</span><span /></div>}>
+        cabecera={escritorio && <div aria-hidden className={`${columnas} -mb-1 px-4 text-xs font-medium text-suave`}><span>Código</span><span>Estado</span>{!breve && <span>Recorrido</span>}<span>{esCentral ? 'Emprendimiento' : 'Destinatario'}</span><span>Creado</span><span className="text-right">Domicilio</span><span /></div>}>
         {(d) => {
           if (!escritorio) return <FilaDomicilio d={d} />
           const a = pendiente(d)
           return (
-            <div className={`relative transition-colors hover:bg-white ${columnas}`}>
+            <div className={`relative transition-colors hover:bg-fondo ${columnas}`}>
               <Link to={`/domicilio/${d.id}`} className="whitespace-nowrap font-semibold tabular-nums after:absolute after:inset-0 hover:text-azul">{d.codigo}</Link><span><Estado de={d.estado} /></span>
               {!breve && <p className="truncate">{rutaCorta(db, d)}</p>}<p className="truncate">{esCentral ? nombreEmprendimiento(db, d.emprendimientoId) : d.destinatario.nombre}</p>
               <p className="whitespace-nowrap text-suave tabular-nums">{hace(d.creado, ahora)}</p><p className="text-right font-medium tabular-nums">{tarifa(d) === null ? '—' : pesos(tarifa(d)!)}</p>
@@ -98,7 +98,7 @@ export function FilaServicio({ d, elegido, alElegir }: { d: Domicilio; elegido?:
   const Icono = ICONO_ESTADO[d.estado]
   return (
     <div className={`relative flex items-center gap-3 px-4 transition-colors ${elegido ? 'bg-azul-claro' : 'hover:bg-fondo'}`}>
-      <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full ${TONOS[TONO_ESTADO[d.estado]]}`}><Icono size={18} strokeWidth={1.9} /></span>
+      <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-[10px] ${TONOS[TONO_ESTADO[d.estado]]}`}><Icono size={18} strokeWidth={1.9} /></span>
       <button type="button" aria-pressed={!!elegido} onClick={() => alElegir()} className="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-vivo">
         <span className="flex items-baseline gap-2"><span className="font-semibold tabular-nums">{d.codigo}</span><span className="truncate text-xs text-suave">{hace(d.creado, ahora)}</span></span>
         <span className="block truncate text-sm">{rutaCorta(db, d)}</span>

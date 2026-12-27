@@ -29,7 +29,7 @@ export function Inicio() {
       {anuncio ? <Llamado a={`/domicilio/${anuncio.id}`} icono={Bell} accion="Ver" tono="azul">Te asignaron {anuncio.codigo}</Llamado>
         : pendientes > 0 && <Nota tono="ambar">{pendientes === 1 ? 'Un cambio guardado' : `${pendientes} cambios guardados`}, por enviar.</Nota>}
       {!anuncio && cerca && <Llamado a={`/disponible/${cerca.id}`} icono={ICONO.domicilios} accion="Ver">{cerca.aRecogidaKm === null ? `La central necesita un domi en ${cerca.zona.split(' → ')[0]}` : <>La central necesita un domi<span className="block text-base font-bold">a {tramo(cerca.aRecogidaKm)}</span></>}</Llamado>}
-      <div className={lista[0] ? 'border-t border-borde pt-3' : 'flex grow flex-col justify-center lg:grow-0'}>
+      <div className={lista[0] ? 'superficie' : 'flex grow flex-col justify-center lg:grow-0'}>
         {lista[0] ? <ProximaParada p={lista[0]}  />
           : <Vacio icono={ICONO.recorridos}>{activos.some((d) => d.estado === 'novedad') ? 'La central está revisando tu novedad. Espera su decisión.' : m.disponible ? 'Sin paradas por ahora. Te avisaremos cuando te asignen un servicio.' : 'Actívate para empezar tu jornada.'}</Vacio>}
       </div>
@@ -49,7 +49,7 @@ export function PantallaDisponibilidad() {
     <Pantalla titulo="Disponibilidad" volver="/">
       <Disponibilidad />
       {impedimento && impedimento !== 'No está disponible' && <Filas><Fila a={impedimento.startsWith('Alcanzó') ? '/servicios' : '/perfil/documentos'} icono={ICONO.novedades} titulo={<span className="text-ambar-texto">{impedimento}</span>} detalle="No recibirás servicios nuevos" /></Filas>}
-      <div className="border-t border-borde pt-4"><ControlGps /></div>
+      <ControlGps />
     </Pantalla>
   )
 }

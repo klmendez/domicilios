@@ -35,7 +35,7 @@ function EnComputador({ d }: { d: Domicilio }) {
   return (
     <div className="flex h-full">
       <Cabecera titulo={d.codigo} alVolver={volver} />
-      <div className="w-[27rem] shrink-0 border-r border-borde bg-white"><Ficha key={d.id} d={d} pagina /></div>
+      <div className="plana w-[27rem] shrink-0 border-r border-borde bg-white"><Ficha key={d.id} d={d} pagina /></div>
       <Mapa etiqueta="Recorrido del domicilio" marcas={marcas} rutas={rutas} seguible={asignacionVigente(db, d.id)?.movilId} className="h-full flex-1" />
     </div>
   )

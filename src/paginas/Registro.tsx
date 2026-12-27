@@ -6,7 +6,7 @@ import type { Comandos, Punto } from '../dominio/tipos'
 import { CamposAcceso } from '../ui/Acceso'
 import { Boton, Nota, Texto } from '../ui/base'
 import { diaLocal, finDia } from '../ui/formato'
-import { ConCabecera } from '../ui/cabecera'
+import { MarcoAcceso } from '../ui/Portada'
 import { ICONO } from '../ui/iconos'
 import { Acciones, Exito, Fila, Filas, Pantalla, Redondo } from '../ui/pantalla'
 import { PUNTO_VACIO, SelectorPunto, puntoCompleto } from '../ui/SelectorPunto'
@@ -21,7 +21,7 @@ export function Registro() {
   const [acceso, setAcceso] = useState({ usuario: '', clave: '' })
   const [punto, setPunto] = useState(PUNTO_VACIO)
   return (
-    <main className="flex h-dvh flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]"><ConCabecera><div className="min-h-0 flex-1">
+    <MarcoAcceso>
       <Routes>
         <Route index element={(
           <Pantalla titulo="Crear una cuenta" volver="/" encabezado="¿Qué quieres hacer en DOMI?" ancho="forma">
@@ -32,7 +32,7 @@ export function Registro() {
         <Route path=":tipo/:paso" element={<Paso {...{ f, setF, acceso, setAcceso, punto, setPunto }} />} />
         <Route path="*" element={<Navigate to="/registro" replace />} />
       </Routes>
-    </div></ConCabecera></main>
+    </MarcoAcceso>
   )
 }
 type Campos = { nombre: string; correo: string; telefono: string; negocio: string; identificacion: string; placa: string; licencia: string; licenciaVence: string; soat: string; soatVence: string }

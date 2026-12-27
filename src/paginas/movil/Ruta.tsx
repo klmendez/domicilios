@@ -42,7 +42,7 @@ export function Ruta() {
     </div>
   )
   if (escritorio) return (
-    <div className="flex h-full"><section className="flex w-[25rem] shrink-0 flex-col gap-4 border-r border-borde bg-white p-5"><Cabecera titulo="Ruta" />{panel}<ListaParadas /></section><div className="relative flex-1">{mapa}</div></div>
+    <div className="flex h-full"><section className="plana flex w-[25rem] shrink-0 flex-col gap-4 border-r border-borde bg-white p-5"><Cabecera titulo="Ruta" />{panel}<ListaParadas /></section><div className="relative flex-1">{mapa}</div></div>
   )
   return (
     <Pantalla titulo="Ruta">

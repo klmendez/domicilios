@@ -53,7 +53,7 @@ function Partes(p: P) {
       <Route index element={<Estado {...p} base={base} vigente={vigente} mapa={escritorio ? null : mapa} />} />
       <Route path="cobro" element={(
         <Pantalla titulo="Lo que pagas" volver={base} ancho="medio">
-          <dl className="divide-y divide-borde border-y border-borde">
+          <dl className="lista">
             {([['Producto', v.cobro.producto], ['Domicilio', v.cobro.domicilio], ['Ya pagaste', -v.cobro.pagado]] as [string, number][]).map(([t, x]) => <div key={t} className="flex min-h-13 items-center justify-between"><dt className="text-suave">{t}</dt><dd className="font-semibold tabular-nums">{pesos(x)}</dd></div>)}
             <div className="flex min-h-16 items-center justify-between"><dt className="font-bold">{v.saldo ? 'Pagas al recibir' : 'No debes nada'}</dt><dd className="importe text-[1.75rem]">{pesos(v.saldo)}</dd></div>
           </dl>
@@ -77,7 +77,7 @@ function Partes(p: P) {
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
   )
-  return escritorio ? <div className="flex h-full"><div className="flex w-[27rem] shrink-0 flex-col border-r border-borde bg-white"><div className="min-h-0 flex-1">{rutas}</div></div><div className="relative flex-1">{mapa}</div></div> : rutas
+  return escritorio ? <div className="flex h-full"><div className="plana flex w-[27rem] shrink-0 flex-col border-r border-borde bg-white"><div className="min-h-0 flex-1">{rutas}</div></div><div className="relative flex-1">{mapa}</div></div> : rutas
 }
 
 function Estado({ v, conectado, base, vigente, mapa }: P & { base: string; vigente: boolean; mapa: React.ReactNode }) {

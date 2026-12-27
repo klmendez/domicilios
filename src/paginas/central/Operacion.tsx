@@ -90,11 +90,11 @@ export function Operacion() {
       <section aria-label="Servicios y móviles" className={`flex w-[22.5rem] shrink-0 flex-col border-r border-borde bg-white ${sel ? 'max-xl:hidden' : ''}`}>
         <div className="px-4 py-3">
           <Segmentos etiqueta="Qué ver" valor={vista} alCambiar={setVista} opciones={[{ v: 'atender', t: 'Por atender', n: atender.length }, { v: 'curso', t: 'En curso', n: curso.length }, { v: 'moviles', t: 'Móviles' }]} /></div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-borde pt-1 [&_nav]:px-4">{lista}</div>
+        <div className="flex min-h-0 flex-1 flex-col plana overflow-y-auto border-t border-borde [&_nav]:px-4">{lista}</div>
       </section>
       {mapa}
       {sel && (domicilio || movil) && (
-        <aside aria-label="Detalle" className="w-[24rem] shrink-0 animate-panel overflow-y-auto border-borde bg-white max-xl:order-first max-xl:w-[22.5rem] max-xl:border-r xl:border-l">
+        <aside aria-label="Detalle" className="plana w-[24rem] shrink-0 animate-panel overflow-y-auto border-borde bg-white max-xl:order-first max-xl:w-[22.5rem] max-xl:border-r xl:border-l">
           <Incrustado value={true}>
             {domicilio && <Ficha key={`${domicilio.id}${sel.tipo === 'domicilio' ? sel.accion : ''}`} d={domicilio} accionInicial={sel.tipo === 'domicilio' ? sel.accion : null} alCerrar={cerrar} />}
             {movil && <FichaMovil m={movil} alCerrar={cerrar} alAbrir={(id) => elegir({ tipo: 'domicilio', id })} />}
@@ -129,11 +129,11 @@ export function InicioCentral() {
   ]
   return (
     <Pantalla titulo="Inicio">
-      <div className="grid grid-cols-4 divide-x divide-borde rounded-md border border-borde bg-white">
-        {cifras.map(([t, n, a]) => <Link key={t} to={a} className="grid min-h-18 content-center justify-items-center gap-0.5 px-1 text-center active:bg-azul-claro"><span className="importe text-2xl leading-7">{n}</span><span className="text-xs leading-4 text-suave">{t}</span></Link>)}
+      <div className="grid grid-cols-4 divide-x divide-borde overflow-hidden rounded-lg border border-borde bg-white">
+        {cifras.map(([t, n, a]) => <Link key={t} to={a} className="grid min-h-18 content-center justify-items-center gap-0.5 px-1 text-center active:bg-azul-claro"><span className={`importe text-2xl leading-7 ${t === 'Por atender' && n ? 'text-naranja-texto' : n ? 'text-azul' : 'text-suave'}`}>{n}</span><span className="text-xs leading-4 text-suave">{t}</span></Link>)}
       </div>
       <Seccion titulo="Por atender" n={atender.length} a="/solicitudes" enlace="Ver todas" />
-      <div className="-mx-4 -mt-3 flex grow flex-col border-t border-borde [&_nav]:px-4">
+      <div className="-mt-2 flex grow flex-col">
         <Paginas items={atender} alto={5.25} minimo={1} etiqueta="Por atender" icono={ICONO.solicitudes} vacio="Nada por atender. Las solicitudes nuevas aparecen aquí." llave={(d) => d.id}>{(d) => <FilaServicio d={d} alElegir={(accion) => (accion ? setAbierta({ id: d.id, accion }) : navegar(`/domicilio/${d.id}`))} />}</Paginas>
       </div>
       {abierta && elegido && <DialogoAccion accion={abierta.accion} d={elegido} alCerrar={() => setAbierta(null)} />}
@@ -179,7 +179,7 @@ function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; 
   const servicios = serviciosActivos(db, m.id)
   const p = m.ubicacion
   return (
-    <article className="animate-vista pb-6">
+    <article className="plana animate-vista pb-6">
       <header className="flex items-start justify-between gap-3 px-4 py-3">
         <div><h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">Móvil {m.codigo}<EstadoDeMovil de={estado} activos={servicios.length} /></h2><p className="text-sm text-suave">{u.nombre} · placa {m.placa}</p></div>
         <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />
@@ -195,7 +195,7 @@ function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; 
         ]} />
       </div>
       <h3 className="px-4 pb-2 pt-5 text-sm font-semibold">Servicios asignados</h3>
-      {servicios.length ? <ul className="divide-y divide-borde border-y border-borde">{servicios.map((d) => <li key={d.id} className="grid min-h-20"><FilaServicio d={d} alElegir={() => alAbrir(d.id)} /></li>)}</ul> : <p className="px-4 text-sm text-suave">Ninguno por ahora.</p>}
+      {servicios.length ? <ul className="lista filas">{servicios.map((d) => <li key={d.id} className="grid min-h-20"><FilaServicio d={d} alElegir={() => alAbrir(d.id)} /></li>)}</ul> : <p className="px-4 text-sm text-suave">Ninguno por ahora.</p>}
     </article>
   )
 }

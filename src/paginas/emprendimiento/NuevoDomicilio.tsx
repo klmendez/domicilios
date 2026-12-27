@@ -101,11 +101,11 @@ interface Ctx { p: Pedido; poner: (x: Partial<Pedido>, ...campos: Campo[]) => vo
 function Elegir({ p, seguir, aMano }: { p: Pedido; seguir: () => void; aMano: () => void }) {
   return (
     <Pantalla titulo="Nuevo domicilio" volver="/" encabezado="¿Cómo quieres solicitarlo?" ancho="forma">
-      <p className="-mt-2 text-suave">Elige la forma más cómoda para ti.</p>
-      <div className="mt-2 divide-y divide-borde border-y border-borde">
+      <p className="text-suave">Elige la forma más cómoda para ti.</p>
+      <div className="lista mt-1">
         <Forma a="/nuevo/dictar" icono={Mic} titulo="Dictar pedido" detalle="Cuéntanos qué necesitas enviar." primera />
         <Forma a="/nuevo/pegar" icono={ClipboardPaste} titulo="Pegar mensaje" detalle="Usa el mensaje de tu cliente." />
-        <button type="button" onClick={aMano} className="block w-full text-left"><Forma icono={PencilLine} titulo="Registro manual" detalle="Completa los datos paso a paso." /></button>
+        <button type="button" onClick={aMano} className="block w-full px-0! text-left"><Forma icono={PencilLine} titulo="Registro manual" detalle="Completa los datos paso a paso." /></button>
       </div>
       {empezado(p) && <button type="button" onClick={seguir} className="flex min-h-13 items-center gap-3 rounded-md bg-naranja-claro px-3.5 py-2 text-left"><Package size={22} strokeWidth={1.8} aria-hidden className="shrink-0 text-naranja-texto" /><span className="min-w-0 flex-1 truncate text-sm font-semibold">Pedido sin terminar{p.nombre && ` para ${p.nombre}`}</span><span className="text-sm font-semibold text-naranja-texto">Continuar</span></button>}
       <div className="mt-auto pt-2"><Nota>Podrás revisar los datos antes de enviar la solicitud.</Nota></div>
@@ -114,7 +114,7 @@ function Elegir({ p, seguir, aMano }: { p: Pedido; seguir: () => void; aMano: ()
 }
 function Forma({ a, icono, titulo, detalle, primera }: { a?: string; icono: LucideIcon; titulo: string; detalle: string; primera?: boolean }) {
   const dentro = <><Redondo icono={icono} className={`size-14! ${primera ? 'bg-azul text-white' : 'bg-azul-claro text-azul'}`} /><span className="min-w-0 flex-1"><span className="block text-[1.0625rem] font-bold leading-6">{titulo}</span><span className="block text-sm text-suave">{detalle}</span></span><ArrowRight size={20} strokeWidth={1.8} aria-hidden className="shrink-0 text-suave" /></>
-  const clase = `flex min-h-22 items-center gap-4 px-3 transition-colors ${primera ? 'rounded-md bg-azul-claro' : 'hover:bg-azul-claro/60 active:bg-azul-claro'}`
+  const clase = `flex min-h-22 items-center gap-4 px-4 transition-colors ${primera ? 'bg-azul-claro/70' : 'hover:bg-azul-claro/60 active:bg-azul-claro'}`
   return a ? <Link to={a} className={clase}>{dentro}</Link> : <span className={clase}>{dentro}</span>
 }
 
@@ -266,7 +266,7 @@ function Producto(x: Ctx) {
   return (
     <Pregunta paso="producto" x={x} titulo="¿Qué enviamos?" impedido={!p.producto.trim()}>
       <Marcar p={p} c="producto"><Texto etiqueta="Descripción" required autoComplete="off" placeholder="Torta de chocolate" valor={p.producto} alCambiar={(producto) => poner({ producto }, 'producto')} /></Marcar>
-      <div className="flex min-h-13 items-center justify-between border-y border-borde"><span id="cantidad" className="text-sm font-medium">Cantidad</span>
+      <div className="superficie flex min-h-13 items-center justify-between py-1!"><span id="cantidad" className="text-sm font-medium">Cantidad</span>
         <div role="group" aria-labelledby="cantidad" className="flex items-center gap-1"><BotonIcono icono={Minus} texto="Quitar uno" disabled={n < 2} onClick={() => poner({ cantidad: String(n - 1) })} className="text-azul disabled:text-control" /><output className="min-w-8 text-center text-lg font-bold tabular-nums">{n}</output><BotonIcono icono={Plus} texto="Agregar uno" disabled={n > 98} onClick={() => poner({ cantidad: String(n + 1) })} className="text-azul" /></div></div>
       <Texto etiqueta="Cuidados al transportarlo (opcional)" placeholder="Llevar derecha, es frágil" autoComplete="off" valor={p.transporte} alCambiar={(transporte) => poner({ transporte })} />
       <Texto etiqueta="Referencia interna (opcional)" placeholder="Número de factura o pedido" autoComplete="off" valor={p.referencia} alCambiar={(referencia) => poner({ referencia })} />
@@ -282,7 +282,7 @@ function Cobro(x: Ctx) {
       <Casilla etiqueta="Ya está pagado: no hay que cobrar" valor={p.valor === 0} alCambiar={(si) => poner({ valor: si ? 0 : null, abono: null }, 'valor')} />
       {!!p.valor && <Marcar p={p} c="abono"><Filas><Fila a="/nuevo/abono" antes={<Redondo icono={HandCoins} />} titulo={p.abono?.importe ? `Abonó ${pesos(p.abono.importe)}` : 'Registrar un abono'}
         detalle={!p.abono ? 'Si el cliente ya pagó una parte' : p.abono.importe && p.abono.importe > p.valor ? 'Supera el valor del producto' : abonoMalo(p) ? 'Falta la referencia del pago' : p.abono.confirmado ? 'Verificado' : 'Sin verificar: se cobrará completo'} /></Filas></Marcar>}
-      {p.valor !== null && <div className="mt-auto flex items-end justify-between border-t border-borde pt-3"><span className="text-suave">Cobramos al entregar</span><span className="importe text-2xl">{pesos(saldo)}</span></div>}
+      {p.valor !== null && <div className="superficie mt-auto flex items-end justify-between"><span className="text-suave">Cobramos al entregar</span><span className="importe text-2xl">{pesos(saldo)}</span></div>}
     </Pregunta>
   )
 }
@@ -321,7 +321,7 @@ function Datos({ p }: { p: Pedido }) {
   const fila = (paso: Paso, Icono: LucideIcon, titulo: string, valor: string, extra: string | false, campos: Campo[]) => {
     const marcado = campos.some((c) => p.marcados.includes(c))
     return (
-      <Link key={paso} to={`/nuevo/${paso}`} state={{ editar: true }} aria-label={`Editar ${titulo.toLowerCase()}`} className={`flex min-h-14 items-center gap-3 py-1.5 transition-colors ${marcado ? '-mx-2 bg-naranja-claro px-2' : 'hover:bg-azul-claro/60'}`}>
+      <Link key={paso} to={`/nuevo/${paso}`} state={{ editar: true }} aria-label={`Editar ${titulo.toLowerCase()}`} className={`flex min-h-14 items-center gap-3 py-1.5 transition-colors ${marcado ? 'bg-naranja-claro' : 'hover:bg-azul-claro/60'}`}>
         <Icono size={21} strokeWidth={1.8} aria-hidden className={`shrink-0 ${marcado ? 'text-naranja-texto' : 'text-suave'}`} />
         <span className="min-w-0 flex-1"><span className="block text-xs text-suave">{titulo}</span><span className="block truncate font-semibold">{valor}</span>{extra && <span className="block truncate text-sm text-suave">{extra}</span>}</span>
         <PencilLine size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-azul" />
@@ -329,7 +329,7 @@ function Datos({ p }: { p: Pedido }) {
     )
   }
   return (
-    <div className="divide-y divide-borde border-y border-borde">
+    <div className="lista">
       {fila('entrega', IconoMapa, 'Entrega', p.entrega.direccion, p.indicaciones, ['entrega', 'indicaciones'])}
       {fila('destinatario', UserRound, 'Recibe', p.nombre, p.telefono, ['nombre', 'telefono'])}
       {fila('producto', Package, 'Producto', productoFinal(p), p.transporte, ['producto'])}

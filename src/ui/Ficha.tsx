@@ -129,12 +129,12 @@ function DatosDomicilio({ d }: { d: Domicilio }) {
   const { recorrido } = useMapaServicio(d)
   return (
     <>
-      <Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre} · <Telefono n={d.destinatario.telefono} />{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
+      <div className="superficie grid gap-2.5"><Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre} · <Telefono n={d.destinatario.telefono} />{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
       <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
         {recorrido === 'cargando' ? 'Calculando el recorrido…' : !recorrido || recorrido === 'sin' ? 'Recorrido no disponible ahora' : `${recorrido.km.toLocaleString('es-CO', { maximumFractionDigits: 1 })} km por la vía, unos ${recorrido.minutos} min`}
-      </p>
+      </p></div>
       <Datos filas={[['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Domicilio', `Lo paga: ${PAGADORES[d.quienPaga].toLowerCase()}`]]} />
-      <div className="border-y border-borde py-1"><LineaMovil d={d} /></div>
+      <div className="superficie py-1.5!"><LineaMovil d={d} /></div>
     </>
   )
 }
@@ -163,7 +163,7 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
   const puedeRevisar = (tipo: string) => tienePermiso(usuario, 'caja') || (usuario.rol === 'emprendimiento' && tipo === 'abono')
   const fila = 'flex justify-between gap-4 py-2 text-sm'
   return (
-    <section aria-label="Cobro">
+    <section aria-label="Cobro" className="superficie">
       <p className="text-sm text-suave">Saldo por cobrar al destinatario</p>
       <p className={`importe text-[1.75rem] leading-9 ${saldo > 0 ? 'text-naranja-texto' : ''}`}>{pesos(saldo)}</p>
       <ul className="mt-1 divide-y divide-borde">

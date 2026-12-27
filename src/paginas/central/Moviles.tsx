@@ -67,7 +67,7 @@ function Perfil({ m, u }: { m: Movil; u: Usuario }) {
 function Documentos({ m, u }: { m: Movil; u: Usuario }) {
   return (
     <Pantalla titulo={`Documentos de Móvil ${m.codigo}`} volver={`/moviles/${m.id}`} pie={u.estado === 'pendiente' && <Acciones><Link to={`/moviles/${m.id}`} className={claseBoton('secundario')}>Volver a la cuenta</Link></Acciones>}>
-      <div className="divide-y divide-borde border-y border-borde">{m.documentos.map((d) => <Documento key={d.tipo} d={d} m={m} u={u} />)}</div>
+      <div className="lista">{m.documentos.map((d) => <Documento key={d.tipo} d={d} m={m} u={u} />)}</div>
       {u.estado === 'pendiente' ? <Nota>Al aprobar la cuenta quedan aprobados estos documentos.</Nota> : <p className="text-sm text-suave">Compara el número y la fecha con el documento físico.</p>}
     </Pantalla>
   )

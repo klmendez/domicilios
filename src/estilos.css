@@ -30,7 +30,7 @@
   --color-ambar-claro: #fef6e4;
 
   --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-md: 12px;
   --radius-lg: 14px;
   --radius-xl: 20px;
 
@@ -78,6 +78,26 @@
   dialog::backdrop { background: rgb(14 36 80 / 0.45); animation: vista 250ms var(--ease-natural); }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
+}
+
+/* Superficies: en el celular van de borde a borde; en computador son una hoja con esquinas suaves.
+   El contorno es sombra, no borde, para no cambiar el alto con que se calculan las páginas. */
+@layer components {
+  .lista, .superficie { margin-inline: -1rem; background: #fff; box-shadow: 0 1px 0 var(--color-borde), 0 -1px 0 var(--color-borde); }
+  .lista:empty { display: none; }
+  .superficie { padding: 0.875rem 1rem; }
+  .lista > * + * { border-top: 1px solid var(--color-borde); }
+  .lista:not(.filas) > *, .filas > li > * { padding-inline: 1rem; }
+  @media (min-width: 64rem) {
+    .lista, .superficie { margin-inline: 0; border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--color-borde), 0 1px 3px rgb(16 24 40 / 0.05); }
+    .superficie { padding: 1.25rem; }
+    .lista > :first-child, .filas > li:first-child > * { border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); }
+    .lista > :last-child, .filas > li:last-child > * { border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); }
+    /* Dentro de un panel que ya es blanco no se dibuja otra hoja. */
+    :is(.plana, .dialogo-cuerpo) :is(.lista, .superficie) { border-radius: 0; box-shadow: none; background: none; }
+    :is(.plana, .dialogo-cuerpo) .superficie { padding: 0; }
+    .plana .lista:not(.filas) > *, .plana .filas > li > * { padding-inline: 0; border-radius: 0; }
+  }
 }
 
 @utility importe {

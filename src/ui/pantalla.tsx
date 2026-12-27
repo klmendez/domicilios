@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, Inbox, type LucideIcon } from 'lucide-react'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { BotonIcono, Vacio, useEscritorio } from './base'
+import { BotonIcono, TONOS, Vacio, useEscritorio, type Tono } from './base'
 import { Avatar, Cabecera, Marco } from './cabecera'
 
 /** Regresa a donde se venía; si se entró directo, a la pantalla superior. */
@@ -67,7 +67,7 @@ export function Pantalla({ titulo, detalle, volver, alVolver, acciones, pestanas
           )}
         </div>
         <div data-cuerpo className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3 pt-3 lg:-mx-1 lg:px-1"><div className="flex h-full flex-col gap-3 *:shrink-0">{children}</div></div>
-        {pie && <footer className="shrink-0 border-t border-borde px-4 py-3 lg:px-0">{pie}</footer>}
+        {pie && <footer className="shrink-0 border-t border-borde bg-white px-4 py-3 lg:bg-transparent lg:px-0">{pie}</footer>}
       </Caja>
       {lateral && escritorio && <aside className="w-80 shrink-0">{lateral}</aside>}
     </div>
@@ -111,8 +111,8 @@ export function Paginas<T>({ items, alto = 4.25, minimo = 2, clave = '', etiquet
       {n > 0 && cabecera}
       <div ref={caja} className="flex grow basis-0 flex-col" style={{ minHeight: `${Math.min(n || minimo, minimo) * alto + (n > minimo ? 3 : 0)}rem` }}>
         {n === 0 ? <div className="grid flex-1 content-center"><Vacio icono={icono ?? Inbox} accion={accionVacio}>{vacio}</Vacio></div> : (
-          <ul key={`${clave}${actual}`} aria-label={etiqueta} className="animate-vista">
-            {items.slice(desde, desde + cabe).map((x) => <li key={llave(x)} className="grid border-b border-borde *:min-h-0 *:min-w-0" style={{ height: `${alto}rem` }}>{children(x)}</li>)}
+          <ul key={`${clave}${actual}`} aria-label={etiqueta} className="lista filas animate-vista">
+            {items.slice(desde, desde + cabe).map((x) => <li key={llave(x)} className="grid *:min-h-0 *:min-w-0" style={{ height: `${alto}rem` }}>{children(x)}</li>)}
           </ul>
         )}
         {paginas > 1 && (
@@ -142,22 +142,23 @@ export function Caben<T>({ items, alto = 3.75, maximo = 3, llave, etiqueta, chil
     return () => o.disconnect()
   }, [alto])
   return (
-    <div ref={caja} className="-mt-3 border-t border-borde" style={{ flex: `${n} 1 0`, minHeight: `${alto}rem`, maxHeight: `${n * alto + 0.07}rem` }}>
-      <ul aria-label={etiqueta}>{items.slice(0, Math.min(n, cabe)).map((x) => <li key={llave(x)} className="grid border-b border-borde *:min-h-0 *:min-w-0" style={{ height: `${alto}rem` }}>{children(x)}</li>)}</ul>
+    <div ref={caja} className="-mt-2" style={{ flex: `${n} 1 0`, minHeight: `${alto}rem`, maxHeight: `${n * alto + 0.07}rem` }}>
+      <ul aria-label={etiqueta} className="lista filas">{items.slice(0, Math.min(n, cabe)).map((x) => <li key={llave(x)} className="grid *:min-h-0 *:min-w-0" style={{ height: `${alto}rem` }}>{children(x)}</li>)}</ul>
     </div>
   )
 }
 
 export { Avatar }
-export const Redondo = ({ icono: Icono, className = 'bg-azul-claro text-azul' }: { icono: LucideIcon; className?: string }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${className}`}><Icono size={20} strokeWidth={1.8} /></span>
+/** Los conceptos van en una ficha cuadrada; las personas, en un círculo (`Avatar`). */
+export const Redondo = ({ icono: Icono, className = 'bg-azul-claro text-azul' }: { icono: LucideIcon; className?: string }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-[11px] ${className}`}><Icono size={20} strokeWidth={1.8} /></span>
 
-interface PropsFila { a?: string; estado?: unknown; alTocar?: () => void; icono?: LucideIcon; antes?: ReactNode; titulo: ReactNode; detalle?: ReactNode; despues?: ReactNode; etiqueta?: string; elegida?: boolean; externo?: boolean }
+interface PropsFila { a?: string; estado?: unknown; alTocar?: () => void; icono?: LucideIcon; tono?: Tono; antes?: ReactNode; titulo: ReactNode; detalle?: ReactNode; despues?: ReactNode; etiqueta?: string; elegida?: boolean; externo?: boolean }
 /** Fila que se toca entera. Los botones propios van fuera, junto a ella. */
-export function Fila({ a, estado, alTocar, icono: Icono, antes, titulo, detalle, despues, etiqueta, elegida, externo }: PropsFila) {
+export function Fila({ a, estado, alTocar, icono, tono = 'azul', antes, titulo, detalle, despues, etiqueta, elegida, externo }: PropsFila) {
   const activa = a !== undefined || !!alTocar
   const dentro = (
     <>
-      {antes ?? (Icono && <Icono size={22} strokeWidth={1.7} aria-hidden className="mx-1 shrink-0 text-[#475467]" />)}
+      {antes ?? (icono && <Redondo icono={icono} className={`size-9! ${TONOS[tono]}`} />)}
       <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{titulo}</span>{detalle && <span className="mt-0.5 block truncate text-sm text-suave">{detalle}</span>}</span>
       {despues}{activa && <ChevronRight size={20} strokeWidth={1.8} aria-hidden className={`shrink-0 text-suave ${despues ? 'max-[379px]:hidden' : ''}`} />}
     </>
@@ -167,7 +168,7 @@ export function Fila({ a, estado, alTocar, icono: Icono, antes, titulo, detalle,
   if (a !== undefined) return <Link to={a} state={estado} aria-label={etiqueta} className={clase}>{dentro}</Link>
   return alTocar ? <button type="button" onClick={alTocar} aria-label={etiqueta} aria-pressed={elegida} className={clase}>{dentro}</button> : <div className={clase}>{dentro}</div>
 }
-export const Filas = ({ children, etiqueta }: { children: ReactNode; etiqueta?: string }) => <div role={etiqueta ? 'group' : undefined} aria-label={etiqueta} className="divide-y divide-borde border-y border-borde empty:hidden">{children}</div>
+export const Filas = ({ children, etiqueta }: { children: ReactNode; etiqueta?: string }) => <div role={etiqueta ? 'group' : undefined} aria-label={etiqueta} className="lista">{children}</div>
 
 /** Aviso que lleva a resolver algo. Naranja: espera a la persona. */
 export function Llamado({ a, icono: Icono, children, accion, tono = 'naranja' }: { a: string; icono: LucideIcon; children: ReactNode; accion: string; tono?: 'naranja' | 'rojo' | 'azul' }) {

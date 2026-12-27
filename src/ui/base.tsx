@@ -1,4 +1,4 @@
-import { ChevronLeft, CircleAlert, Clock, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, CircleAlert, Clock, Eye, EyeOff, Inbox, Info, Motorbike, WifiOff, X, type LucideIcon } from 'lucide-react'
 import {
   createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
@@ -17,7 +17,7 @@ export const useEscritorio = () =>
 // ---------------------------------------------------------------- Botones
 type Variante = 'primario' | 'accion' | 'secundario' | 'peligro' | 'texto'
 const VARIANTES: Record<Variante, string> = {
-  primario: 'bg-azul text-white hover:bg-[#0f479f]',
+  primario: 'bg-azul text-white shadow-[0_1px_2px_rgb(14_36_80/0.25)] hover:bg-[#0f479f]',
   accion: 'bg-azul-claro text-azul hover:bg-azul hover:text-white',
   secundario: 'border border-borde bg-white text-tinta hover:border-control hover:bg-fondo',
   peligro: 'bg-rojo-claro text-rojo-texto hover:bg-rojo hover:text-white',
@@ -105,9 +105,14 @@ export function Texto({ etiqueta, ayuda, valor, alCambiar, validar, onBlur, ...p
   // El botón de continuar puede estar apagado por este campo: hay que decir por qué sin esperar a que se salga de él.
   useEffect(() => { if (tocado || !valor || !validar) return; const t = setTimeout(() => setTocado(true), 1200); return () => clearTimeout(t) }, [valor, tocado])
   const error = tocado ? (validar?.(valor) || undefined) : undefined
+  const [visible, setVisible] = useState(false)
+  const secreto = p.type === 'password'
   return (
     <Campo etiqueta={etiqueta} ayuda={ayuda} error={error}>
-      {(id, a) => <input {...p} {...a} id={id} value={valor} onBlur={(e) => { setTocado(!!valor); onBlur?.(e) }} onChange={(e) => alCambiar(e.target.value)} className={CONTROL} />}
+      {(id, a) => {
+        const caja = <input {...p} {...a} type={secreto && visible ? 'text' : p.type} id={id} value={valor} onBlur={(e) => { setTocado(!!valor); onBlur?.(e) }} onChange={(e) => alCambiar(e.target.value)} className={`${CONTROL} ${secreto ? 'pr-12!' : ''}`} />
+        return secreto ? <div className="relative">{caja}<BotonIcono icono={visible ? EyeOff : Eye} texto={visible ? 'Ocultar lo escrito' : 'Ver lo escrito'} onClick={() => setVisible(!visible)} className="absolute! right-0.5 top-1/2 -translate-y-1/2 text-suave" /></div> : caja
+      }}
     </Campo>
   )
 }
@@ -246,7 +251,7 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
 // ------------------------------------------------------------------- Datos
 export const Telefono = ({ n }: { n: string }) => <a className="font-medium text-azul underline-offset-4 hover:underline" href={`tel:${n.replace(/\s/g, '')}`}>{n}</a>
 export function Datos({ filas }: { filas: [string, ReactNode][] }) {
-  return <dl className="grid gap-y-2.5">{filas.map(([k, v]) => <div key={k} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3"><dt className="text-suave">{k}</dt><dd className="break-words font-medium">{v}</dd></div>)}</dl>
+  return <dl className="superficie grid gap-y-2.5">{filas.map(([k, v]) => <div key={k} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3"><dt className="text-suave">{k}</dt><dd className="break-words font-medium">{v}</dd></div>)}</dl>
 }
 /** Tabla en computador. En celular cada fila es un bloque con sus datos rotulados. */
 export function Tabla({ columnas, filas, total }: { columnas: { t: string; num?: boolean }[]; filas: { id: string; celdas: ReactNode[] }[]; total?: ReactNode[] }) {

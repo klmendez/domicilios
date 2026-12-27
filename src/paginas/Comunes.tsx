@@ -12,7 +12,7 @@ import { Boton, Casilla, Datos, Nota, Segmentos, Tabla } from '../ui/base'
 import { fecha, fechaHora, hace, pesos } from '../ui/formato'
 import { ICONO } from '../ui/iconos'
 import { aplicarMovimiento, movimientoElegido } from '../ui/movimiento'
-import { Acciones, Fila, Filas, Numero, Paginas, Pantalla } from '../ui/pantalla'
+import { Acciones, Fila, Filas, Numero, Paginas, Pantalla, Redondo } from '../ui/pantalla'
 
 export function Avisos() {
   const { db, usuario, ahora, hacer } = useCuenta()
@@ -96,7 +96,7 @@ export function Instalar() {
   return (
     <Pantalla titulo="Instalar la aplicación" volver="/perfil" encabezado="Ten DOMI a un toque" pie={lista && <Acciones><Boton icono={Download} onClick={async () => { await instalable?.prompt(); instalable = null; setLista(false) }}>Instalar ahora</Boton></Acciones>}>
       <p className="text-suave">Abre en pantalla completa y sin buscar la página.</p>
-      <ol className="divide-y divide-borde border-y border-borde">{pasos.map(([Icono, t], i) => <li key={t} className="flex min-h-14 items-center gap-3"><Icono size={22} strokeWidth={1.8} className="shrink-0 text-azul" aria-hidden /><span><b className="font-semibold">{i + 1}.</b> {t}</span></li>)}</ol>
+      <ol className="lista">{pasos.map(([Icono, t], i) => <li key={t} className="flex min-h-14 items-center gap-3"><Redondo icono={Icono} /><span><b className="font-semibold">{i + 1}.</b> {t}</span></li>)}</ol>
     </Pantalla>
   )
 }

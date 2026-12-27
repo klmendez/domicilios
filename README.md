@@ -87,6 +87,8 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 - En uso normal ninguna pantalla se desplaza, desde 360 × 640: los formularios van por pasos y las listas, por páginas (`Paginas`). El desplazamiento queda como respaldo con letra ampliada, teclado abierto o pantallas más bajas; no lo ocultes con `overflow: hidden`.
 - En computador la central trabaja con lista, mapa y panel a la vez.
 - La cabecera es una sola para todos (`src/ui/cabecera.tsx`): icono o flecha, nombre de la pantalla y usuario. Cada pantalla solo escribe su nombre; no agregues otro título debajo.
+- Las listas y los bloques de datos van sobre superficies blancas (`.lista` y `.superficie` en `src/estilos.css`): de borde a borde en el celular, hoja con esquinas en computador. Dentro de un panel que ya es blanco, el contenedor lleva `plana`.
+- El ingreso es `src/ui/Portada.tsx`, con la ilustración propia de `src/ui/Escena.tsx` (SVG, sin imágenes externas).
 
 ### A cuánto está el domiciliario
 

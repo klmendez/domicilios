@@ -31,7 +31,7 @@ function Buscar() {
   return (
     <Pantalla titulo={cerrado.codigo} volver="/" pie={<Acciones><Link to={sigue ? `/domicilio/${sigue.domicilio.id}` : '/'} className={claseBoton()}>{sigue ? `Seguir: ${VERBO[sigue.tipo].toLowerCase()} ${sigue.domicilio.codigo}` : 'Volver al inicio'}</Link></Acciones>}>
       <Exito titulo={cerrado.estado === 'entregado' ? 'Entrega registrada' : 'Servicio terminado'}>{cerrado.recaudado > 0 ? `Recaudaste ${pesos(cerrado.recaudado)}.` : `${cerrado.codigo} ya no está en tu lista.`}</Exito>
-      {sigue && <div className="border-t border-borde pt-3"><p className="text-sm text-suave">Tu siguiente parada</p><p className="font-semibold">{sigue.punto.direccion}</p></div>}
+      {sigue && <div className="superficie"><p className="text-sm text-suave">Tu siguiente parada</p><p className="font-semibold">{sigue.punto.direccion}</p></div>}
     </Pantalla>
   )
 }
@@ -87,19 +87,19 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
         <div className="min-w-0 flex-1"><p className="text-sm text-suave">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{falta && <p className="text-sm font-semibold text-azul">A {falta}</p>}{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
         <Llamar n={persona.telefono} a={persona.nombre} />
       </div>
-      {d.estado !== 'devolucion_en_curso' && <div className="flex items-center justify-between border-y border-borde py-2"><span className="text-suave">Cobrar al destinatario</span><span className={`importe text-2xl ${saldo ? '' : 'text-verde-texto'}`}>{pesos(saldo)}</span></div>}
+      {d.estado !== 'devolucion_en_curso' && <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">Cobrar al destinatario</span><span className={`importe text-2xl ${saldo ? '' : 'text-verde-texto'}`}>{pesos(saldo)}</span></div>}
       <div className="flex gap-2 *:flex-1"><a target="_blank" rel="noreferrer" href={comoLlegar(punto)} className={claseBoton('accion')}><Navigation size={18} strokeWidth={1.9} aria-hidden />Cómo llegar</a><Link to={`${base}/datos`} className={claseBoton('secundario')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />Todos los datos</Link></div>
     </Pantalla>
   )
-  return escritorio ? <div className="flex h-full"><div className="w-[30rem] shrink-0 border-r border-borde bg-white">{cuerpo}</div><div className="relative flex-1">{mapa}</div></div> : cuerpo
+  return escritorio ? <div className="flex h-full"><div className="plana w-[30rem] shrink-0 border-r border-borde bg-white">{cuerpo}</div><div className="relative flex-1">{mapa}</div></div> : cuerpo
 }
 function DatosServicio({ d }: { d: Domicilio }) {
   const negocio = useNegocio(d)
   return (
     <Pantalla titulo={`Datos de ${d.codigo}`} volver={`/domicilio/${d.id}`}>
-      <Trayecto d={d} recogida={<p className="text-sm text-suave">{negocio.nombre}</p>} entrega={<p className="text-sm text-suave">{d.destinatario.nombre}{d.indicaciones && ` · ${d.indicaciones}`}</p>} />
+      <div className="superficie"><Trayecto d={d} recogida={<p className="text-sm text-suave">{negocio.nombre}</p>} entrega={<p className="text-sm text-suave">{d.destinatario.nombre}{d.indicaciones && ` · ${d.indicaciones}`}</p>} /></div>
       <Datos filas={[['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : [])]} />
-      <div className="divide-y divide-borde border-y border-borde">{[[negocio.telefono, negocio.nombre], [d.destinatario.telefono, d.destinatario.nombre]].map(([n, a]) => <div key={a} className="flex min-h-16 items-center justify-between gap-3"><p className="min-w-0"><span className="block truncate font-semibold">{a}</span><span className="text-sm text-suave">{n}</span></p><Llamar n={n} a={a} /></div>)}</div>
+      <div className="lista">{[[negocio.telefono, negocio.nombre], [d.destinatario.telefono, d.destinatario.nombre]].map(([n, a]) => <div key={a} className="flex min-h-16 items-center justify-between gap-3"><p className="min-w-0"><span className="block truncate font-semibold">{a}</span><span className="text-sm text-suave">{n}</span></p><Llamar n={n} a={a} /></div>)}</div>
     </Pantalla>
   )
 }
@@ -161,7 +161,7 @@ function Entregar({ d }: { d: Domicilio }) {
       )} />
       <Route path="verificar" element={(
         <Pantalla titulo={`Entregar ${d.codigo}`} volver={`${base}/entregar/cobro`} progreso={{ paso: 2, de }} encabezado={falta ? 'El dinero no está completo' : 'El dinero está completo'} ancho="forma" alEnviar={() => navegar(`${base}/entregar/prueba`)} pie={<Acciones><Boton type="submit">{falta ? 'Continuar con faltante' : 'Continuar'}</Boton></Acciones>}>
-          <dl className="divide-y divide-borde border-y border-borde">
+          <dl className="lista">
             {([['Debías cobrar', saldo], ['En efectivo', enEfectivo], ['Por transferencia', enCuenta], ['Diferencia', -falta]] as [string, number][]).map(([t, v], i) => <div key={t} className="flex min-h-13 items-center justify-between"><dt className={i === 3 ? 'font-semibold' : 'text-suave'}>{t}</dt><dd className={`importe ${i === 0 || i === 3 ? 'text-xl' : 'text-base'} ${i === 3 && falta ? 'text-ambar-texto' : ''}`}>{pesos(v)}</dd></div>)}
           </dl>
           {falta > 0 && <><Nota tono="ambar">Faltan {pesos(falta)}. La central lo revisará.</Nota><Texto etiqueta="¿Por qué falta dinero?" required valor={nota} alCambiar={setNota} /></>}

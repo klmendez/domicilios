@@ -51,7 +51,7 @@ function PorVerificar() {
         <Dialogo titulo={x.quien} alCerrar={() => setAbierta(null)}>
           <div className="flex min-h-full flex-col gap-4">
             <p className="importe text-[1.75rem] leading-9">{pesos(x.importe)}</p>
-            <dl className="divide-y divide-borde border-y border-borde">{[['Medio', MEDIOS[x.medio]], ['Referencia', x.referencia || 'Sin referencia'], ['Lo recibió', x.recibe], ['Fecha', fechaHora(x.fecha)]].map(([t, v]) => <div key={t} className="flex min-h-12 items-center justify-between gap-4"><dt className="text-suave">{t}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+            <dl className="lista">{[['Medio', MEDIOS[x.medio]], ['Referencia', x.referencia || 'Sin referencia'], ['Lo recibió', x.recibe], ['Fecha', fechaHora(x.fecha)]].map(([t, v]) => <div key={t} className="flex min-h-12 items-center justify-between gap-4"><dt className="text-suave">{t}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
             {x.domicilioId && <Link to={`/domicilio/${x.domicilioId}`} className={`${claseBoton('texto')} self-start px-0!`}>Ver el domicilio</Link>}
             <div className="mt-auto flex gap-2 *:min-h-12 *:first:flex-1"><Boton onClick={async () => { await x.revisar(true); setAbierta(null) }}>Verificar</Boton><Boton variante="peligro" onClick={async () => { await x.revisar(false); setAbierta(null) }}>Rechazar</Boton></div>
           </div>

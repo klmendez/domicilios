@@ -21,8 +21,8 @@ export function CuentaMovil() {
   const mias = db.liquidaciones.filter((l) => l.contraparteId === usuario.id)
   const informar = <Link to="/entregar-dinero" className={claseBoton()}><HandCoins size={18} aria-hidden />Entregar dinero</Link>
   return (
-    <Secciones titulo="Mis cuentas" base="/cuenta" acciones={escritorio && informar} resumen={<div className="flex items-end justify-between gap-3 pb-1"><Saldo saldo={saldo} />{informar}</div>} partes={[
-      { ruta: 'movimientos', texto: 'Movimientos', icono: ListPlus, detalle: `${movimientosPendientes(db, 'movil', usuario.id).length} por liquidar`, elemento: <><Saldo saldo={saldo} /><Movimientos db={db} tipo="movil" id={usuario.id} /></> },
+    <Secciones titulo="Mis cuentas" base="/cuenta" acciones={escritorio && informar} resumen={<div className="superficie flex items-center justify-between gap-3"><Saldo saldo={saldo} />{informar}</div>} partes={[
+      { ruta: 'movimientos', texto: 'Movimientos', icono: ListPlus, detalle: `${movimientosPendientes(db, 'movil', usuario.id).length} por liquidar`, elemento: <><div className="superficie"><Saldo saldo={saldo} /></div><Movimientos db={db} tipo="movil" id={usuario.id} /></> },
       { ruta: 'entregas', texto: 'Dinero entregado', icono: HandCoins, detalle: `${entregas.filter((e) => e.estado === 'informado').length} por verificar`, elemento: (
         <Paginas items={[...entregas].reverse()} etiqueta="Entregas de dinero" icono={HandCoins} vacio="Aún no informas entregas de dinero." llave={(e) => e.id}>
           {(e) => <Fila icono={HandCoins} titulo={pesos(e.importe)} detalle={`${MEDIOS[e.medio]} · ${fechaHora(e.fecha)}`} despues={<Insignia tono={{ informado: 'ambar', verificado: 'verde', rechazado: 'rojo' }[e.estado] as 'ambar'}>{{ informado: 'Por verificar', verificado: 'Verificada', rechazado: 'Rechazada' }[e.estado]}</Insignia>} />}
