@@ -35,14 +35,14 @@ export function pedirRecorrido(lugares: Lugar[]): Promise<Recorrido | null> {
 
 export type EstadoRecorrido = Recorrido | 'cargando' | 'sin'
 /** Varios recorridos a la vez, por id. */
-export function useRecorridos(tramos: { id: string; lugares: Lugar[] }[]): Record<string, EstadoRecorrido> {
+export function useRecorridos(tramos: { id: string; lugares: Lugar[] }[], intento = 0): Record<string, EstadoRecorrido> {
   const [lista, setLista] = useState<Record<string, EstadoRecorrido>>({})
   const firma = tramos.map((t) => `${t.id}:${clave(t.lugares)}`).join('|')
   useEffect(() => {
     let vivo = true
-    setLista((l) => Object.fromEntries(tramos.map((t) => [t.id, l[t.id] ?? 'cargando'])))
-    for (const t of tramos) void pedirRecorrido(t.lugares).then((r) => { if (vivo) setLista((l) => (t.id in l ? { ...l, [t.id]: r ?? 'sin' } : l)) })
+    setLista((l) => Object.fromEntries(tramos.map((t) => { const k = clave(t.lugares); return [k, l[k] === 'sin' ? 'cargando' : l[k] ?? 'cargando'] })))
+    for (const t of tramos) void pedirRecorrido(t.lugares).then((r) => { if (vivo) setLista((l) => ({ ...l, [clave(t.lugares)]: r ?? 'sin' })) })
     return () => { vivo = false }
-  }, [firma])
-  return lista
+  }, [firma, intento])
+  return Object.fromEntries(tramos.map((t) => [t.id, lista[clave(t.lugares)] ?? 'cargando']))
 }

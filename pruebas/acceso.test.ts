@@ -12,7 +12,7 @@ beforeAll(async () => { e = await escenario(); ({ pg, leer, admin, despacho, caj
 
 describe('acceso al servidor', () => {
   const hacer = <K extends TipoComando>(actor: string | null, tipo: K, datos: Comandos[K], id: string = crypto.randomUUID()) => llamar<string>(pg, actor, 'ejecutar', { id, tipo, datos }).then((r) => r.valor)
-  const pedir = (e: string) => hacer(e, 'crearDomicilio', { emprendimientoId: e, referencia: '', producto: 'Torta', valorProducto: 50000, destinatario: { nombre: 'Persona Privada', telefono: '300 999 8877' }, recogida: PUNTOS.centro, entrega: PUNTOS.bolivar, indicaciones: '', quienPaga: 'destinatario' })
+  const pedir = (e: string, recogida = PUNTOS.centro) => hacer(e, 'crearDomicilio', { emprendimientoId: e, referencia: '', producto: 'Torta', valorProducto: 50000, destinatario: { nombre: 'Persona Privada', telefono: '300 999 8877' }, recogida, entrega: PUNTOS.bolivar, indicaciones: '', quienPaga: 'destinatario' })
   /** Móvil recién registrado y disponible: no depende de lo que hizo la secuencia al azar. */
   let n = 0
   async function movilNuevo() {
@@ -28,6 +28,38 @@ describe('acceso al servidor', () => {
     await hacer(negocios[0], 'responderCotizacion', { domicilioId, version: 1, acepta: true })
     return domicilioId
   }
+
+  it('la autorización de quien pide permite postularse en cuanto llega el primer precio', async () => {
+    const movil = await movilNuevo()
+    const domicilioId = await pedir(negocios[0])
+    const activar = { domicilioId, activar: true }
+    await expect(hacer(negocios[1], 'preferenciaCotizacion', activar)).rejects.toThrow()
+    await expect(hacer(despacho, 'preferenciaCotizacion', activar)).rejects.toThrow()
+    await hacer(negocios[0], 'preferenciaCotizacion', activar)
+    await hacer(despacho, 'cotizar', { domicilioId, importe: 7300 })
+    const pedido = (await leer(negocios[0])).domicilios.find((d) => d.id === domicilioId)!
+    expect(pedido.estado).toBe('aceptado')
+    expect(pedido.cotizaciones[0].respuesta?.actorId).toBe(negocios[0])
+    await hacer(movil, 'ofertar', { domicilioId })
+    await hacer(despacho, 'cotizar', { domicilioId, importe: 7900 })
+    expect((await leer(negocios[0])).domicilios.find((d) => d.id === domicilioId)?.estado).toBe('cotizado')
+    await expect(hacer(negocios[0], 'preferenciaCotizacion', activar)).rejects.toThrow(/precio/)
+  })
+
+  it('el invitado autoriza el primer precio de todas las entregas al crear el pedido', async () => {
+    const base = { referencia: '', producto: 'Paquete', valorProducto: 0, destinatario: { nombre: 'Prueba', telefono: '0000000' }, entrega: PUNTOS.bolivar, indicaciones: '', quienPaga: 'mixto' as const }
+    const solicitud = { ...base, emprendimientoId: e.invitado, aceptarPrimeraCotizacion: true, recogida: PUNTOS.centro, otras: [{ ...base, entrega: PUNTOS.norte }] }
+    await expect(hacer(despacho, 'crearDomicilio', solicitud)).rejects.toThrow(/Solo quien solicita/)
+    const domicilioId = await hacer(e.invitado, 'crearDomicilio', solicitud)
+    const pedidos = (await leer(e.invitado)).domicilios
+    const segunda = pedidos.find((d) => d.id !== domicilioId)!
+    expect(segunda.aceptarPrimeraCotizacion).toBe(true)
+    await hacer(despacho, 'cotizar', { domicilioId, importe: 5001, otras: [{ domicilioId: segunda.id, importe: 3000 }] })
+    const datos = await leer(e.invitado)
+    expect(datos.domicilios.map((d) => d.estado)).toEqual(['aceptado', 'aceptado'])
+    expect(datos.cargos.filter((c) => c.deudor === 'destinatario').map((c) => c.importe)).toEqual([2501, 1500])
+    expect(datos.notificaciones.at(-1)?.texto).toContain('aceptada automáticamente')
+  })
 
   it('abre enlaces cortos de Google Maps y nada más', async () => {
     const largo = 'https://www.google.com/maps/place/X/data=!3d2.4!4d-76.6'
@@ -51,7 +83,7 @@ describe('acceso al servidor', () => {
   })
   it('sin sesión solo se llega a registro, enlaces del mapa, seguimiento e inicio', async () => {
     const { rows } = await pg.query<{ f: string }>("select proname f from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute') order by 1")
-    expect(rows.map((x) => x.f)).toEqual(['abrir_enlace_mapa', 'confirmar_recepcion', 'leer', 'registrar_cuenta', 'seguimiento', 'usuario_de'])
+    expect(rows.map((x) => x.f)).toEqual(['abrir_enlace_mapa', 'confirmar_recepcion', 'leer', 'registrar_cuenta', 'registrar_invitado', 'seguimiento', 'usuario_de'])
     const v = await leer(null)
     for (const l of LISTAS) if (l !== 'zonas') expect(v[l], l).toEqual([])
     await expect(hacer(null, 'marcarLeidas', {})).rejects.toThrow(/permission denied/)
@@ -140,5 +172,24 @@ describe('acceso al servidor', () => {
     expect(u.map((x) => [x.estado, x.rol, x.subrol])).toEqual([['pendiente', 'emprendimiento', undefined]])
     await expect(hacer(id, 'marcarLeidas', {})).rejects.toThrow(/no está aprobada/)
     await expect(llamar(pg, null, 'registrar_cuenta', { usuario: 'ANA', clave: CLAVE, datos: { ...datos, correo: 'b@demo.invalid', rol: 'emprendimiento' } })).rejects.toThrow(/ya existe/)
+  })
+  it('un invitado pide sin cuenta, solo ve lo suyo y no puede abusar', async () => {
+    const abrir = (n: number, telefono: string, x: object = {}) => llamar<string>(pg, null, 'registrar_invitado', { usuario: `invitado-${String(n).padStart(16, '0')}`, clave: 'z'.repeat(32), datos: { nombre: 'Rosa', telefono, punto: PUNTOS.sur, estado: 'x', rol: 'central', subrol: 'administracion', ...x } }).then((r) => r.valor)
+    const id = await abrir(1, '300 111 2233')
+    const v = await leer(id)
+    expect(v.usuarios.map((u) => [u.rol, u.subrol, u.invitado, u.estado])).toEqual([['emprendimiento', undefined, true, 'aprobada']])
+    expect([v.domicilios, v.moviles, v.emprendimientos.length]).toEqual([[], [], 1])
+    for (const [tipo, datos] of [['cotizar', { domicilioId: id, importe: 1 }], ['cambiarEstadoCuenta', { usuarioId: id, estado: 'aprobada', motivo: '' }]] as const) await expect(hacer(id, tipo, datos as never)).rejects.toThrow(/permiso/)
+    // Antes de asignarse, el móvil no sabe quién es ni dónde vive.
+    const m = await movilNuevo(), domicilioId = await pedir(id, PUNTOS.sur)
+    await hacer(despacho, 'cotizar', { domicilioId, importe: 7000 })
+    await hacer(id, 'responderCotizacion', { domicilioId, version: 1, acepta: true })
+    const visto = JSON.stringify(await leer(m))
+    for (const x of ['Rosa', '300 111 2233', PUNTOS.sur.direccion, String(PUNTOS.sur.lat)]) expect(visto).not.toContain(x)
+    // Nadie toma el acceso de otro ni elige un usuario cualquiera.
+    await expect(abrir(1, '300 111 2299')).rejects.toThrow(/ya existe/)
+    await expect(llamar(pg, null, 'registrar_invitado', { usuario: 'admin2', clave: 'z'.repeat(32), datos: { nombre: 'X', telefono: '0000000', punto: PUNTOS.sur } })).rejects.toThrow(/invitado/)
+    for (let n = 2; n < 6; n++) await abrir(n, '+57 300-111-2233')
+    await expect(abrir(6, '3001112233')).rejects.toThrow(/muchas solicitudes/)
   })
 })

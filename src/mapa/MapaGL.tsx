@@ -33,12 +33,15 @@ function puntoLugar() {
 type Nodo = Omit<Marca, 'tipo'> & { tipo: Marca['tipo'] | 'grupo' }
 interface Viva { marcador: Marker; boton: HTMLButtonElement; firma: string; en: { lat: number; lng: number }; capturada?: number; cuadro?: number }
 
-function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
+function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean, navegacion = false) {
   b.dataset.tipo = n.tipo
   if (n.estado) b.dataset.estado = n.estado
   else delete b.dataset.estado
   b.toggleAttribute('data-elegido', elegido)
   b.toggleAttribute('data-siguiente', !!n.siguiente)
+  b.toggleAttribute('data-completada', !!n.completada)
+  if (n.tarea) b.dataset.tarea = n.tarea
+  else delete b.dataset.tarea
   b.setAttribute('aria-label', n.texto)
   // El rumbo se actualiza sobre el mismo nodo para que gire en vez de saltar.
   const previo = b.querySelector<HTMLElement>('.marcador-rumbo')
@@ -47,6 +50,7 @@ function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
   if (n.tipo === 'movil') cuerpo.innerHTML = MOTO + (n.estado === 'desactualizado' ? `<span class="marcador-reloj">${RELOJ}</span>` : '')
   else if (n.tipo === 'recogida') cuerpo.innerHTML = TIENDA
   else if (n.tipo === 'entrega') cuerpo.innerHTML = CAJA
+  else if (n.completada) cuerpo.innerHTML = svg('<path d="m5 12 4 4L19 6"/>', 17, 3)
   else if (n.numero !== undefined) cuerpo.textContent = String(n.numero)
   if (n.colores) cuerpo.style.background = n.colores.length > 1 ? `linear-gradient(90deg, ${n.colores.map((c, i, a) => `${c} ${(i / a.length) * 100}% ${((i + 1) / a.length) * 100}%`).join(', ')})` : n.colores[0]
   const hijos: HTMLElement[] = [cuerpo]
@@ -56,7 +60,7 @@ function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
     r.style.transform = `rotate(${n.rumbo}deg)`
     hijos.unshift(r)
   }
-  if (n.rotulo) {
+  if (n.rotulo && (!navegacion || elegido)) {
     const t = document.createElement('span')
     t.className = 'marcador-texto'
     t.textContent = n.rotulo
@@ -66,7 +70,7 @@ function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
 }
 
 export default function MapaGL({
-  marcas = [], rutas = [], circulos = [], lugares = SIN_LUGARES, foco, elegido = null, alElegir, alTocar, alCentrar, encuadre, margen = {}, seguible, incrustado, creditosArriba, sinControles, tema, etiqueta, className = 'h-64',
+  marcas = [], rutas = [], circulos = [], lugares = SIN_LUGARES, foco, elegido = null, alElegir, alTocar, alCentrar, encuadre, margen = {}, seguible, incrustado, creditosArriba, sinControles, navegacion, alUbicar, tema, etiqueta, className = 'h-64',
 }: PropsMapa) {
   const nodo = useRef<HTMLDivElement>(null)
   const mapa = useRef<MapLibre | null>(null)
@@ -89,7 +93,7 @@ export default function MapaGL({
     const { marcas, rutas, circulos, margen } = actual.current
     if (!m || !nodo.current) return
     const caja = new LngLatBounds()
-    marcas.forEach((x) => caja.extend([x.lng, x.lat]))
+    marcas.filter((x) => !x.completada).forEach((x) => caja.extend([x.lng, x.lat]))
     // El recorrido también debe verse entero, no solo sus extremos.
     if (marcas.length) rutas.forEach((r) => r.puntos.forEach((p) => caja.extend(p as [number, number])))
     if (!marcas.length) circulos.forEach((z) => caja.extend([z.lng - z.radioKm / 111, z.lat - z.radioKm / 111]).extend([z.lng + z.radioKm / 111, z.lat + z.radioKm / 111]))
@@ -101,8 +105,8 @@ export default function MapaGL({
     // Los créditos del mapa ocupan una franja: ningún marcador debe quedar debajo.
     const [top, bottom] = cabe((margen.top ?? 0) + (creditosArriba ? 30 : 8), (margen.bottom ?? 0) + (creditosArriba ? 0 : 20), h)
     const [left, right] = cabe(margen.left, (margen.right ?? 0) + 44, w)
-    m.fitBounds(caja, { padding: { top, bottom, left, right }, maxZoom: 15.5, duration: duracion(ms) })
-  }, [creditosArriba])
+    m.fitBounds(caja, { padding: { top, bottom, left, right }, maxZoom: navegacion ? 17 : 15.5, duration: duracion(ms) })
+  }, [creditosArriba, navegacion])
   /** La persona movió el mapa: no se vuelve a encuadrar por un cambio de tamaño. */
   const movido = useRef(false)
 
@@ -172,7 +176,7 @@ export default function MapaGL({
     else { m.once('styledata', poner); return () => { m.off('styledata', poner) } }
   }, [lugares])
 
-  const firmaRutas = rutas.map((r) => `${r.id}${r.tipo}${r.puntos.length}${r.puntos[0]}`).join()
+  const firmaRutas = JSON.stringify(rutas)
   const firmaCirculos = JSON.stringify(circulos)
   useEffect(() => {
     const m = mapa.current
@@ -205,7 +209,7 @@ export default function MapaGL({
     const presentes = new Set(nodos.map((n) => n.id))
     lista.forEach((v, id) => { if (!presentes.has(id)) { cancelAnimationFrame(v.cuadro ?? 0); v.marcador.remove(); lista.delete(id) } })
     for (const n of nodos) {
-      const firma = JSON.stringify([n.tipo, n.estado, n.rumbo, n.rotulo, n.texto, n.numero, n.siguiente, n.colores, n.id === elegido])
+      const firma = JSON.stringify([n.tipo, n.estado, n.rumbo, n.rotulo, n.texto, n.numero, n.siguiente, n.colores, n.tarea, n.completada, n.id === elegido, navegacion])
       let v = lista.get(n.id)
       if (!v) {
         const boton = document.createElement('button')
@@ -221,7 +225,7 @@ export default function MapaGL({
         v = { boton, firma: '', en: { lat: n.lat, lng: n.lng }, marcador: new Marker({ element: boton, anchor: n.tipo === 'entrega' ? 'bottom' : 'center' }).setLngLat([n.lng, n.lat]).addTo(m) }
         lista.set(n.id, v)
       }
-      if (v.firma !== firma) { pintar(v.boton, n, n.id === elegido); v.firma = firma }
+      if (v.firma !== firma) { pintar(v.boton, n, n.id === elegido, navegacion); v.firma = firma }
       if (v.en.lat !== n.lat || v.en.lng !== n.lng) mover(v, n)
       v.capturada = n.capturada
     }
@@ -242,11 +246,11 @@ export default function MapaGL({
       }
       v.cuadro = requestAnimationFrame(paso)
     }
-  }, [firmaMarcas, elegido, vista, seguible])
+  }, [firmaMarcas, elegido, vista, seguible, navegacion])
 
   const claveEncuadre = encuadre ?? marcas.map((m) => m.id).join()
   const hecho = useRef(false)
-  useEffect(() => { movido.current = false; encuadrar(hecho.current ? 600 : 0); hecho.current = true }, [claveEncuadre, margen.bottom, margen.right, encuadrar])
+  useEffect(() => { movido.current = false; setSeguir(false); encuadrar(hecho.current ? 600 : 0); hecho.current = true }, [claveEncuadre, margen.top, margen.bottom, margen.right, encuadrar])
   // El recorrido llega después que los marcadores: se vuelve a encuadrar una vez, si la persona no movió el mapa.
   const trazados = rutas.map((r) => r.id.replace(/-(hecha|alt\d+)$/, '')).filter((x, i, a) => a.indexOf(x) === i).join()
   useEffect(() => { if (trazados && !movido.current && !seguir) encuadrar(300) }, [trazados])
@@ -299,18 +303,19 @@ export default function MapaGL({
       )}
       {estado !== 'sin_mapa' && !sinControles && (
         <div className="absolute right-3 top-3 z-10 flex flex-col gap-2">
-          <div className={grupo}>
+          {!navegacion && <div className={grupo}>
             {control(completa ? Minimize2 : Maximize2, completa ? 'Salir de pantalla completa' : 'Pantalla completa', () => { setCompleta(!completa); setTimeout(() => mapa.current?.resize(), 0) })}
             {!tema && control(noche ? Sun : Moon, noche ? 'Mapa de día' : 'Mapa nocturno', () => setNoche(!noche))}
-          </div>
+          </div>}
           <div className={grupo}>
-            {marcas.length > 0 && control(Scan, 'Mostrar todo', () => { setSeguir(false); encuadrar() })}
-            {seguido ? control(Crosshair, seguir ? 'Dejar de seguir' : 'Centrar automáticamente', () => setSeguir(!seguir), seguir) : control(LocateFixed, 'Ir a mi ubicación', ubicarme)}
+            {marcas.length > 0 && control(Scan, navegacion ? 'Ajustar al recorrido' : 'Mostrar todo', () => { setSeguir(false); encuadrar() })}
+            {seguido ? control(Crosshair, seguir ? 'Dejar de seguir' : 'Centrar ubicación', () => setSeguir(!seguir), seguir) : control(LocateFixed, alUbicar ? 'Actualizar ubicación' : 'Ir a mi ubicación', alUbicar ?? ubicarme)}
+            {navegacion && !tema && control(noche ? Sun : Moon, noche ? 'Mapa de día' : 'Mapa nocturno', () => setNoche(!noche))}
           </div>
-          <div className={`${grupo} max-lg:hidden`}>
+          {!navegacion && <div className={`${grupo} max-lg:hidden`}>
             {control(Plus, 'Acercar', () => mapa.current?.zoomIn({ duration: duracion(250) }))}
             {control(Minus, 'Alejar', () => mapa.current?.zoomOut({ duration: duracion(250) }))}
-          </div>
+          </div>}
         </div>
       )}
     </div>

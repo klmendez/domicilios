@@ -38,12 +38,14 @@ export function useRutasServicios(lista: { d: Domicilio; ubicacion?: Ubicacion |
 }
 
 export const VERBO = { recogida: 'Recoger', entrega: 'Entregar', devolucion: 'Devolver' }
+/** "Entregar 104", o "Recoger 3 paquetes" cuando un envío lleva varias entregas. */
+export const tareaDe = (p: Parada) => `${VERBO[p.tipo]} ${(p.paquetes?.length ?? 1) > 1 ? `${p.paquetes!.length} paquetes` : numeroDe(p.domicilio.codigo)}`
 export const numeroDe = (codigo: string) => codigo.replace('DOM-', '')
 /** Un marcador por sitio, con el color de cada pedido que se atiende allí. */
-export function marcasSitios(sitios: Parada[][], colores: Record<string, string>): Marca[] {
+export function marcasSitios(sitios: Parada[][], colores: Record<string, string>, navegacion = false): Marca[] {
   return sitios.map((s, i) => ({
-    id: s[0].id, tipo: 'parada', numero: i + 1, siguiente: i === 0, colores: [...new Set(s.map((p) => colores[p.domicilio.id]))], lat: s[0].punto.lat, lng: s[0].punto.lng,
-    rotulo: s.map((p) => `${VERBO[p.tipo]} ${numeroDe(p.domicilio.codigo)}`).join(' y ').replace(/ y (.)/g, (_, l: string) => ` y ${l.toLowerCase()}`),
+    id: s[0].id, tipo: 'parada', numero: i + 1, siguiente: i === 0, tarea: navegacion ? s[0].tipo : undefined, colores: navegacion ? undefined : [...new Set(s.map((p) => colores[p.domicilio.id]))], lat: s[0].punto.lat, lng: s[0].punto.lng,
+    rotulo: s.map(tareaDe).join(' y ').replace(/ y (.)/g, (_, l: string) => ` y ${l.toLowerCase()}`),
     texto: `Parada ${i + 1}: ${s.map((p) => `${VERBO[p.tipo].toLowerCase()} ${p.domicilio.codigo}`).join(' y ')}`,
   }))
 }
@@ -58,10 +60,10 @@ export function useRutaParadas(paradas: Parada[], u?: Ubicacion) {
   if (primera && u?.simulada) {
     if (!origenes.has(primera.id)) origenes.set(primera.id, { lat: u.lat, lng: u.lng })
     origen = origenes.get(primera.id)!
-  } else if (primera?.tipo === 'entrega') origen = primera.domicilio.recogida
+  }
   const lugares = [...(origen ? [origen] : []), ...paradas.map((p) => p.punto)]
   const tramos = lugares.slice(1).map((l, i) => ({ id: `tramo-${origen ? i : i + 1}`, lugares: [lugares[i], l] }))
   const recorridos = useRecorridos(tramos)
-  const rutas = tramos.flatMap(({ id }) => (id === 'tramo-0' ? lineas(id, recorridos[id], u, true) : lineas(id, recorridos[id]).map((r) => ({ ...r, tipo: 'pendiente' as const }))))
-  return { rutas, inmediato: recorridos['tramo-0'] }
+  const rutas = tramos.flatMap(({ id }) => (id === 'tramo-0' ? lineas(id, recorridos[id], u) : lineas(id, recorridos[id]).map((r) => ({ ...r, tipo: 'pendiente' as const }))))
+  return { rutas, inmediato: Object.values(recorridos).includes('sin') ? 'sin' as const : recorridos['tramo-0'] }
 }

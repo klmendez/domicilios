@@ -1,7 +1,7 @@
 import { FileCheck2, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
-import { estadoMovil, saldoContraparte, serviciosActivos, tienePermiso } from '../../dominio/consultas'
+import { estadoMovil, saldoContraparte, cuposUsados, serviciosActivos, tienePermiso } from '../../dominio/consultas'
 import type { DocumentoMovil, Movil, Usuario } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Datos, EstadoDeMovil, Insignia, Nota, Telefono, claseBoton } from '../../ui/base'
@@ -36,7 +36,7 @@ function Directorio({ volver }: { volver?: string }) {
       <div className="flex gap-2"><Buscar etiqueta="Buscar código, nombre o placa" valor={q} alCambiar={setQ} /><Filtrar etiqueta="Estado de la cuenta" className="w-32" valor={ver} alCambiar={setVer} opciones={{ '': 'Todos', revisar: 'Por revisar', aprobada: 'Aprobados', suspendida: 'Suspendidos' }} /></div>
       <Paginas items={lista} clave={q + ver} etiqueta="Móviles" icono={ICONO.moviles} vacio="Ningún móvil coincide." llave={(x) => x.m.id}>
         {({ m, u }) => <div data-movil={m.codigo} className="grid"><Fila a={`/moviles/${m.id}`} antes={<Redondo icono={ICONO.moviles} />} titulo={`${m.codigo} · ${u.nombre}`} detalle={porRevisar(m, u) ? 'Documentos por revisar' : `Placa ${m.placa}`}
-          despues={u.estado === 'aprobada' ? <EstadoDeMovil de={estadoMovil(db, m, ahora)} activos={serviciosActivos(db, m.id).length} /> : <InsigniaCuenta u={u} />} /></div>}
+          despues={u.estado === 'aprobada' ? <EstadoDeMovil de={estadoMovil(db, m, ahora)} activos={cuposUsados(db, m.id)} /> : <InsigniaCuenta u={u} />} /></div>}
       </Paginas>
     </Pantalla>
   )

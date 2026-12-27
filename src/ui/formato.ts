@@ -1,5 +1,5 @@
-import type { EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol } from '../dominio/tipos'
-import { cercania, type EstadoMovil } from '../dominio/consultas'
+import type { Db, Domicilio, EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol, TipoServicio, Usuario } from '../dominio/tipos'
+import { categoriaSolicitud, cercania, esInvitado, type EstadoMovil } from '../dominio/consultas'
 
 export const pesos = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-CO')}`
 /** Cuánto falta para llegar: "2,9 km · unos 7 min". Recibe la distancia en línea recta. */
@@ -34,6 +34,20 @@ export const ESTADOS: Record<EstadoDomicilio, string> = {
   entregado: 'Entregado', rechazado: 'Cotización rechazada', cancelado: 'Cancelado', novedad: 'Con novedad',
   devolucion_en_curso: 'En devolución', devuelto: 'Devuelto',
 }
+
+/** El estado operativo de la central distingue una cotización vigente de una vencida. */
+export function presentacionSolicitud(d: Domicilio, ahora: number) {
+  const categoria = categoriaSolicitud(d, ahora)
+  if (categoria === 'por-cotizar') {
+    if (d.estado === 'cotizado') return { texto: 'Cotización vencida', corto: 'Cotiz. vencida', tono: 'azul' } as const
+    if (d.estado === 'rechazado') return { texto: 'Cotización rechazada', corto: 'Rechazada', tono: 'azul' } as const
+    return { texto: 'Nueva solicitud', corto: 'Nueva solicitud', tono: 'azul' } as const
+  }
+  if (categoria === 'por-asignar') return { texto: 'Por asignar', corto: 'Por asignar', tono: 'naranja' } as const
+  if (categoria === 'esperando-respuesta') return { texto: 'Esperando al negocio', corto: 'Espera al negocio', tono: 'morado' } as const
+  if (categoria === 'novedades') return { texto: 'Con novedad', corto: 'Con novedad', tono: 'rojo' } as const
+  return null
+}
 export const ESTADOS_MOVIL: Record<EstadoMovil, string> = {
   disponible: 'Disponible', ocupado: 'En servicio', sin_senal: 'Sin señal', desconectado: 'Desconectado',
 }
@@ -41,6 +55,14 @@ export const MEDIOS: Record<Medio, string> = { efectivo: 'Efectivo', nequi: 'Neq
 export const RECEPTORES: Record<Receptor, string> = { movil: 'Móvil', central: 'Central', emprendimiento: 'Emprendimiento' }
 export const SUBROLES: Record<Subrol, string> = { administracion: 'Administración', despacho: 'Despacho', caja: 'Caja' }
 export const PAGADORES: Record<QuienPaga, string> = { destinatario: 'Destinatario', emprendimiento: 'Emprendimiento', mixto: 'Entre los dos' }
+/** Quién paga el domicilio, dicho para quien lo lee. Un invitado paga cuando recogen; un negocio lo suma a su cuenta. */
+export function pagador(db: Db, d: Domicilio, u: Usuario) {
+  const invitado = esInvitado(db, d.emprendimientoId)
+  if (d.quienPaga === 'destinatario') return 'el destinatario'
+  if (d.quienPaga === 'mixto') return 'entre los dos'
+  return u.id === d.emprendimientoId ? (invitado ? 'tú, al recoger' : 'tú') : invitado ? 'el invitado, al recoger' : 'el emprendimiento'
+}
+export const SERVICIOS: Record<TipoServicio, string> = { compra: 'Compra', vuelta: 'Vuelta o trámite' }
 export const MOTIVOS: Record<MotivoNovedad, string> = {
   cliente_ausente: 'Cliente ausente', direccion_errada: 'Dirección errada', cliente_rechaza: 'El cliente no recibe', otro: 'Otro',
 }

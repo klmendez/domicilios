@@ -59,10 +59,12 @@ function ConClave() {
       {error && <p role="alert" className="mt-3 flex items-start gap-2 text-sm font-medium text-rojo-texto"><CircleAlert size={18} strokeWidth={1.9} aria-hidden className="mt-px shrink-0" />{error}</p>}
       <Link to="/ayuda-clave" className="flex min-h-11 w-fit items-center text-sm font-semibold text-azul underline-offset-4 hover:underline">Olvidé mi contraseña</Link>
       <Boton type="submit" disabled={ocupado} className="mt-1 min-h-13! w-full text-base! lg:min-h-12!">{ocupado ? 'Entrando…' : 'Entrar'}</Boton>
+      <SinCuenta />
       <CrearCuenta />
     </form>
   )
 }
+const SinCuenta = () => <Link to="/invitado" className={`${claseBoton('accion')} mt-2 min-h-12! w-full`}>Pedir sin cuenta</Link>
 const CrearCuenta = () => <Link to="/registro" className="mt-1 flex min-h-11 items-center justify-center gap-1.5 text-sm text-suave">¿Aún no tienes cuenta?<span className="font-semibold text-azul">Crear una</span></Link>
 
 function Perfiles() {
@@ -71,7 +73,7 @@ function Perfiles() {
   const nombre = (u: Usuario) => {
     const m = db.moviles.find((x) => x.id === u.id)
     if (m) return `Móvil ${m.codigo}`
-    return u.subrol ? (u.nombre === SUBROLES[u.subrol] ? u.nombre : `${u.nombre} · ${SUBROLES[u.subrol]}`) : (db.emprendimientos.find((e) => e.id === u.id)?.nombre ?? u.nombre)
+    return u.subrol ? (u.nombre === SUBROLES[u.subrol] ? u.nombre : `${u.nombre} · ${SUBROLES[u.subrol]}`) : `${db.emprendimientos.find((e) => e.id === u.id)?.nombre ?? u.nombre}${u.invitado ? ' · invitado' : ''}`
   }
   return (
     <>
@@ -84,6 +86,7 @@ function Perfiles() {
       </div>
       <div className="flex justify-between"><Link to="/seguimiento/demo-en-camino" className={`${claseBoton('texto')} -ml-3 px-3!`}>Ver como destinatario</Link>
         <Boton variante="texto" icono={RotateCcw} className="-mr-3 px-3!" onClick={async () => { if (confirm('Se borrarán los cambios de esta demo y volverán los datos iniciales. ¿Continuar?')) await restablecerDemo() }}>Restablecer</Boton></div>
+      <SinCuenta />
       <CrearCuenta />
     </>
   )

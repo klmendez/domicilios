@@ -80,14 +80,15 @@
   summary::-webkit-details-marker { display: none; }
 }
 
-/* Superficies: en el celular van de borde a borde; en computador son una hoja con esquinas suaves.
-   El contorno es sombra, no borde, para no cambiar el alto con que se calculan las páginas. */
+/* Superficies con esquinas suaves; el contorno no cambia el alto de las páginas. */
 @layer components {
-  .lista, .superficie { margin-inline: -1rem; background: #fff; box-shadow: 0 1px 0 var(--color-borde), 0 -1px 0 var(--color-borde); }
+  .lista, .superficie { margin-inline: 0; background: #fff; border-radius: var(--radius-xl); box-shadow: 0 0 0 1px rgb(21 83 183 / 0.075), 0 3px 14px rgb(16 24 40 / 0.035); }
   .lista:empty { display: none; }
   .superficie { padding: 0.875rem 1rem; }
-  .lista > * + * { border-top: 1px solid var(--color-borde); }
+  .lista > * + * { border-top: 1px solid rgb(21 83 183 / 0.07); }
   .lista:not(.filas) > *, .filas > li > * { padding-inline: 1rem; }
+  .lista > :first-child, .filas > li:first-child > * { border-start-start-radius: var(--radius-xl); border-start-end-radius: var(--radius-xl); }
+  .lista > :last-child, .filas > li:last-child > * { border-end-start-radius: var(--radius-xl); border-end-end-radius: var(--radius-xl); }
   @media (min-width: 64rem) {
     .lista, .superficie { margin-inline: 0; border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--color-borde), 0 1px 3px rgb(16 24 40 / 0.05); }
     .superficie { padding: 1.25rem; }
@@ -100,10 +101,66 @@
   }
 }
 
+@media (max-width: 63.99rem) {
+  .pantalla-app { background: linear-gradient(155deg, #fff 0%, var(--color-fondo) 42%, #eef3fb 100%); }
+  .pantalla-app .lista { box-shadow: 0 0 0 1px rgb(21 83 183 / 0.075); }
+  .pantalla-app footer { box-shadow: 0 -4px 16px -10px rgb(21 83 183 / 0.18); }
+}
+
 @utility importe {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+.cabecera-app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+  padding-inline: 12px;
+  box-shadow: 0 1px 6px rgb(16 24 40 / 0.035);
+}
+.cabecera-marca { grid-column: 1; grid-row: 1; }
+.cabecera-titulo { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+.cabecera-cuenta { grid-column: 3; grid-row: 1; }
+@media (min-width: 64rem) {
+  .cabecera-app { min-height: 64px; padding-inline: 20px; gap: 12px; }
+}
+
+/* La acción ocupa el espacio flexible entre la bienvenida y los accesos. */
+.inicio-app {
+  background: radial-gradient(ellipse at 50% 44%, #e6eefc 0%, transparent 56%), linear-gradient(155deg, #fff 0%, var(--color-fondo) 70%);
+}
+.inicio-app-orbita {
+  width: clamp(10rem, min(70vw, 33dvh), 19rem);
+  background: rgb(21 83 183 / 0.045);
+  border: 1px solid rgb(21 83 183 / 0.11);
+  box-shadow: 0 0 0 13px rgb(21 83 183 / 0.025);
+}
+.inicio-app-orbita::before {
+  position: absolute;
+  inset: 7px;
+  content: '';
+  border: 1px dashed rgb(21 83 183 / 0.17);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.inicio-app-burbuja {
+  background: linear-gradient(145deg, #2a68cb 0%, var(--color-azul) 45%, #103d89 100%);
+  border: 1px solid rgb(255 255 255 / 0.3);
+  box-shadow: 0 14px 32px -10px rgb(21 83 183 / 0.48), inset 0 2px 3px rgb(255 255 255 / 0.15);
+}
+.inicio-app-accion-compacta { padding-block: 1rem; }
+.inicio-app-accion-compacta .inicio-app-orbita { width: clamp(9rem, 23dvh, 14rem); }
+.inicio-app-accion-compacta .inicio-app-burbuja { gap: 0.375rem; }
+.inicio-app-accion-compacta .inicio-app-burbuja > svg:first-child { width: 2rem; height: 2rem; }
+@media (max-height: 680px) and (max-width: 63.99rem) {
+  .inicio-app-contenido { padding-block: 12px; }
+  .inicio-app-accion { padding-block: 12px; }
+  .inicio-app-orbita { width: clamp(9rem, 30dvh, 13rem); }
+  .inicio-app-accion-compacta .inicio-app-orbita { width: 9rem; }
 }
 
 /* En el celular un formulario ocupa toda la pantalla y su acción queda abajo, siempre a la vista. */
@@ -161,6 +218,14 @@
 .marcador[data-tipo='grupo'] .marcador-cuerpo { width: 42px; height: 42px; box-shadow: 0 0 0 6px rgb(14 36 80 / 0.18); }
 .marcador[data-tipo='yo'] { --tono: var(--color-vivo); }
 .marcador[data-tipo='yo'] .marcador-cuerpo { width: 18px; height: 18px; box-shadow: 0 0 0 9px rgb(37 99 235 / 0.2); }
+.marcador[data-tarea] { --tono: var(--color-azul); --sobre: #fff; }
+.marcador[data-tarea='entrega'] { --tono: #e97912; --sobre: #fff; }
+.marcador[data-tarea='devolucion'] { --tono: var(--color-noche); --sobre: #fff; }
+.marcador[data-tarea] .marcador-cuerpo { width: 34px; height: 34px; }
+.marcador[data-tarea][data-siguiente] { z-index: 4; }
+.marcador[data-tarea][data-siguiente] .marcador-cuerpo { width: 42px; height: 42px; box-shadow: 0 0 0 6px rgb(21 83 183 / 0.22), 0 3px 8px rgb(16 24 40 / 0.2); }
+.marcador[data-completada] { --tono: #667085; }
+.marcador[data-completada] .marcador-cuerpo { width: 26px; height: 26px; }
 
 /* Dictado: las barras saltan al reconocer voz y vuelven a su sitio. */
 .onda { animation: onda 620ms var(--ease-natural); }

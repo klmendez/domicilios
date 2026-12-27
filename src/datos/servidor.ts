@@ -67,6 +67,13 @@ export async function registrarEnServidor(usuario: string, clave: string, datos:
   await llamar('registrar_cuenta', { usuario, clave, datos })
   await iniciarSesion(usuario, clave)
 }
+/** Sin usuario ni contraseña que recordar: el acceso se crea al azar y vive solo en este equipo. */
+export async function registrarInvitadoEnServidor(datos: Comandos['registrarInvitado']) {
+  const alAzar = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const usuario = `invitado-${alAzar(8)}`, clave = alAzar(24)
+  await llamar('registrar_invitado', { usuario, clave, datos })
+  await iniciarSesion(usuario, clave)
+}
 export const cambiarMiClave = (actual: string, nueva: string) => llamar<void>('cambiar_mi_clave', { actual, nueva })
 export const restablecerClave = (usuario_id: string, nueva: string) => llamar<void>('restablecer_clave', { usuario_id, nueva })
 export const crearCuentaCentral = (x: { usuario: string; clave: string; nombre: string; correo: string; telefono: string; subrol: Subrol }) => llamar<string>('crear_cuenta_central', x)

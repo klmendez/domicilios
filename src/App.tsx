@@ -1,16 +1,17 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
-import { serviciosActivos, tienePermiso } from './dominio/consultas'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { agrupar, solicitudPorAtender, tienePermiso } from './dominio/consultas'
 import { useSesion } from './datos/sesion'
 import { Armazon, CuentaInactiva, Mensajes, type Enlace } from './ui/Armazon'
 import { useEscritorio } from './ui/base'
 import { ICONO } from './ui/iconos'
-import { Fila } from './ui/pantalla'
+import { AccesoCircular } from './ui/inicio'
 import { Avisos, PantallaLiquidacion, RutasCuenta } from './paginas/Comunes'
 import { Ingreso } from './paginas/Ingreso'
+import { Invitado } from './paginas/Invitado'
 import { Registro } from './paginas/Registro'
 import { Seguimiento } from './paginas/Seguimiento'
 import { DetalleDomicilio } from './paginas/DetalleDomicilio'
-import { InicioCentral, MapaCentral, Operacion, POR_ATENDER } from './paginas/central/Operacion'
+import { InicioCentral, MapaCentral, Operacion } from './paginas/central/Operacion'
 import { Solicitudes } from './paginas/central/Solicitudes'
 import { Moviles } from './paginas/central/Moviles'
 import { Emprendimientos } from './paginas/central/Emprendimientos'
@@ -19,7 +20,7 @@ import { Reportes } from './paginas/central/Reportes'
 import { Configuracion } from './paginas/central/Configuracion'
 import { Auditoria } from './paginas/central/Auditoria'
 import { Mas } from './paginas/central/Mas'
-import { Inicio as InicioE } from './paginas/emprendimiento/Inicio'
+import { Inicio as InicioE, RepetirEnvio } from './paginas/emprendimiento/Inicio'
 import { NuevoDomicilio } from './paginas/emprendimiento/NuevoDomicilio'
 import { Cotizaciones, DetalleCotizacion, Pedidos } from './paginas/emprendimiento/Pedidos'
 import { Cuentas, PlanComercial } from './paginas/emprendimiento/Cuentas'
@@ -48,18 +49,19 @@ export function App() {
 
 function Privado() {
   const { usuario, db } = useSesion()
-  if (!usuario) return <Ingreso />
+  if (!usuario) return <Routes><Route path="invitado/*" element={<Invitado />} /><Route path="*" element={<Ingreso />} /></Routes>
   if (usuario.estado !== 'aprobada') return <CuentaInactiva />
-  if (usuario.rol === 'movil') return <Domiciliario activos={serviciosActivos(db, usuario.id).length} />
-  if (usuario.rol === 'emprendimiento') return <Negocio porResponder={db.domicilios.filter((d) => d.emprendimientoId === usuario.id && d.estado === 'cotizado').length} />
+  if (usuario.rol === 'movil') return <Domiciliario />
+  if (usuario.rol === 'emprendimiento') return <Negocio porResponder={agrupar(db.domicilios.filter((d) => d.emprendimientoId === usuario.id && d.estado === 'cotizado')).length} invitado={!!usuario.invitado} />
   return <Central />
 }
 const alInicio = <Route path="*" element={<Navigate to="/" replace />} />
 
-function Domiciliario({ activos }: { activos: number }) {
+function Domiciliario() {
+  const { pathname } = useLocation()
   const enlaces: Enlace[] = [
     { a: '/', texto: 'Inicio', icono: ICONO.inicio },
-    { a: '/servicios', texto: 'Servicios', icono: ICONO.domicilios, pendientes: activos },
+    { a: pathname === '/disponibles' ? '/disponibles' : '/servicios', texto: 'Servicios', icono: ICONO.domicilios },
     { a: '/ruta', texto: 'Ruta', icono: ICONO.recorridos },
     { a: '/cuenta', texto: 'Cuentas', icono: ICONO.recaudos },
     { a: '/perfil', texto: 'Perfil', icono: ICONO.perfil },
@@ -79,7 +81,7 @@ function Domiciliario({ activos }: { activos: number }) {
           <Route path="cuenta/*" element={<CuentaMovil />} />
           <Route path="entregar-dinero" element={<EntregarDinero />} />
           <Route path="liquidacion/:id" element={<PantallaLiquidacion volver="/cuenta/liquidaciones" />} />
-          <Route path="perfil/*" element={<RutasCuenta extras={<><Fila a="/perfil/documentos" icono={ICONO.liquidaciones} titulo="Documentos" /><Fila a="/disponibilidad" icono={ICONO.ubicacion} titulo="Disponibilidad y ubicación" /></>}><Route path="documentos" element={<Documentos />} /></RutasCuenta>} />
+          <Route path="perfil/*" element={<RutasCuenta extras={<><AccesoCircular a="/perfil/documentos" icono={ICONO.liquidaciones} titulo="Documentos" /><AccesoCircular a="/disponibilidad" icono={ICONO.ubicacion} titulo="Disponibilidad y ubicación" /></>}><Route path="documentos" element={<Documentos />} /></RutasCuenta>} />
           <Route path="domicilio/*" element={<DetalleServicio />} />
           <Route path="avisos" element={<Avisos />} />
           {alInicio}
@@ -89,7 +91,7 @@ function Domiciliario({ activos }: { activos: number }) {
   )
 }
 
-function Negocio({ porResponder }: { porResponder: number }) {
+function Negocio({ porResponder, invitado }: { porResponder: number; invitado: boolean }) {
   const enlaces: Enlace[] = [
     { a: '/', texto: 'Inicio', icono: ICONO.inicio },
     { a: '/pedidos', texto: 'Pedidos', icono: ICONO.domicilios, pendientes: porResponder },
@@ -101,7 +103,10 @@ function Negocio({ porResponder }: { porResponder: number }) {
     <Armazon enlaces={enlaces} abajo={enlaces}>
       <Routes>
         <Route index element={<InicioE />} />
+        <Route path="repetir" element={<RepetirEnvio />} />
         <Route path="nuevo/*" element={<NuevoDomicilio />} />
+        {/* Al abrirse la sesión de invitado, sigue directo a pedir. */}
+        <Route path="invitado/*" element={<Navigate to="/nuevo" replace />} />
         <Route path="pedidos" element={<Pedidos />} />
         <Route path="cotizaciones" element={<Cotizaciones />} />
         <Route path="cotizaciones/:id" element={<DetalleCotizacion />} />
@@ -110,7 +115,7 @@ function Negocio({ porResponder }: { porResponder: number }) {
         <Route path="lugares/*" element={<Lugares />} />
         <Route path="domicilio/*" element={<DetalleDomicilio />} />
         <Route path="avisos" element={<Avisos />} />
-        <Route path="perfil/*" element={<RutasCuenta volver="/" extras={<Fila a="/perfil/plan" icono={ICONO.liquidaciones} titulo="Plan comercial" />}><Route path="plan" element={<PlanComercial />} /></RutasCuenta>} />
+        <Route path="perfil/*" element={<RutasCuenta volver="/" extras={!invitado && <AccesoCircular a="/perfil/plan" icono={ICONO.liquidaciones} titulo="Plan comercial" />}><Route path="plan" element={<PlanComercial />} /></RutasCuenta>} />
         {alInicio}
       </Routes>
     </Armazon>
@@ -118,14 +123,14 @@ function Negocio({ porResponder }: { porResponder: number }) {
 }
 
 function Central() {
-  const { usuario, db } = useSesion()
+  const { usuario, db, ahora } = useSesion()
   const escritorio = useEscritorio()
   const puede = (p: Parameters<typeof tienePermiso>[1]) => tienePermiso(usuario!, p)
   const porAprobar = (rol: 'movil' | 'emprendimiento') => (puede('cuentas') ? db.usuarios.filter((u) => u.rol === rol && u.estado === 'pendiente').length : 0)
   const porVerificar = db.pagos.filter((p) => p.estado === 'informado').length + db.entregas.filter((e) => e.estado === 'informado').length
   const por = {
-    inicio: { a: '/', texto: 'Inicio', icono: ICONO.inicio, pendientes: db.domicilios.filter((d) => POR_ATENDER.includes(d.estado) && d.estado !== 'cotizado').length },
-    solicitudes: { a: '/solicitudes', texto: 'Solicitudes', icono: ICONO.solicitudes },
+    inicio: { a: '/', texto: 'Inicio', icono: ICONO.inicio },
+    solicitudes: { a: '/solicitudes', texto: 'Solicitudes', icono: ICONO.solicitudes, pendientes: agrupar(db.domicilios.filter((d) => solicitudPorAtender(d, ahora))).length },
     mapa: { a: '/mapa', texto: 'Mapa', icono: ICONO.recorridos },
     moviles: { a: '/moviles', texto: 'Móviles', icono: ICONO.moviles, pendientes: porAprobar('movil') },
     caja: puede('caja') && { a: '/caja', texto: 'Caja', icono: ICONO.recaudos, pendientes: porVerificar },

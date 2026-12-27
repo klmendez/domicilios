@@ -1,13 +1,13 @@
 import { Ban, ListChecks, PackageX, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, asignacionVigente, domiciliosVisibles, nombreEmprendimiento, saldoDestinatario } from '../dominio/consultas'
+import { ESTADOS_CERRADOS, asignacionVigente, domiciliosVisibles, quienPide, saldoDestinatario } from '../dominio/consultas'
 import type { Domicilio } from '../dominio/tipos'
 import { useCuenta } from '../datos/sesion'
 import { Mapa } from '../mapa/Mapa'
 import { DialogoAccion, type Accion } from '../ui/acciones'
 import { PantallaEstado } from '../ui/Armazon'
-import { Boton, Estado, claseBoton, useEscritorio } from '../ui/base'
+import { Boton, Estado, EstadoSolicitud, claseBoton, useEscritorio } from '../ui/base'
 import { Ficha, LineaMovil, NotaEstado, useAccionesDomicilio, useMapaServicio, useSecciones } from '../ui/Ficha'
 import { pesos } from '../ui/formato'
 import { Cabecera } from '../ui/cabecera'
@@ -49,7 +49,7 @@ function EnMapa({ d }: { d: Domicilio }) {
   const principal = useAccionesDomicilio(d).find((a) => a.clase === 'principal')
   const volver = usuario.rol === 'central' ? '/solicitudes' : '/pedidos'
   return (
-    <Pantalla titulo={`${d.codigo} · ${usuario.rol === 'central' ? nombreEmprendimiento(db, d.emprendimientoId) : d.destinatario.nombre}`} volver={volver}
+    <Pantalla titulo={`${d.codigo} · ${usuario.rol === 'central' ? quienPide(db, d.emprendimientoId) : d.destinatario.nombre}`} volver={volver}
       pie={<Acciones>{principal && <Boton onClick={() => setAccion(principal.accion)}>{principal.texto}</Boton>}<Link to={`/domicilio/${d.id}/detalle`} className={claseBoton(principal ? 'secundario' : 'accion')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />{principal ? 'Detalle' : 'Ver detalle y opciones'}</Link></Acciones>}>
       <div className="relative -mx-4 -mt-3 min-h-40 grow basis-0"><Mapa etiqueta="Recorrido del domicilio" marcas={marcas} rutas={rutas} seguible={asignacionVigente(db, d.id)?.movilId} className="absolute! inset-0" /></div>
       <Progreso estado={d.estado} />
@@ -77,6 +77,7 @@ function Terminado({ d }: { d: Domicilio }) {
 }
 
 function Seccion({ d, id }: { d: Domicilio; id: string }) {
+  const { usuario, ahora } = useCuenta()
   const secciones = useSecciones(d)
   const acciones = useAccionesDomicilio(d)
   const [accion, setAccion] = useState<Accion | null>(null)
@@ -85,7 +86,7 @@ function Seccion({ d, id }: { d: Domicilio; id: string }) {
   if (id === 'detalle') {
     const peligro = acciones.find((a) => a.clase === 'peligro')
     return (
-      <Pantalla titulo={d.codigo} volver={base} acciones={<Estado de={d.estado} />}
+      <Pantalla titulo={d.codigo} volver={base} acciones={usuario.rol === 'central' ? <EstadoSolicitud d={d} ahora={ahora} compacta /> : <Estado de={d.estado} />}
         pie={acciones.length > 0 && <Acciones>{acciones.filter((a) => a.clase !== 'peligro').slice(0, 2).map((a, i) => <Boton key={a.accion} variante={a.clase === 'principal' ? 'primario' : i ? 'secundario' : 'accion'} onClick={() => setAccion(a.accion)}>{a.texto}</Boton>)}{peligro && acciones.length < 2 && <Boton variante="peligro" onClick={() => setAccion('cancelar')}>Cancelar el pedido</Boton>}</Acciones>}>
         <Filas etiqueta="Detalle">
           {secciones.map((s) => <Fila key={s.id} a={`${base}/${s.id}`} icono={s.icono} titulo={s.texto} detalle={s.resumen} />)}

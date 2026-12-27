@@ -14,6 +14,8 @@ export interface Usuario {
   telefono: string
   rol: Rol
   subrol?: Subrol
+  /** Pide sin haber creado una cuenta: paga en el momento, no en una liquidación. */
+  invitado?: boolean
   estado: EstadoCuenta
   motivoEstado?: string
   creado: number
@@ -91,6 +93,8 @@ export type EstadoDomicilio =
   | 'devolucion_en_curso'
   | 'devuelto'
 
+/** Un envío normal no lleva tipo. */
+export type TipoServicio = 'compra' | 'vuelta'
 export type QuienPaga = 'destinatario' | 'emprendimiento' | 'mixto'
 
 export interface Cotizacion {
@@ -128,10 +132,15 @@ export interface Seguimiento {
 export interface Domicilio {
   id: string
   codigo: string
+  aceptarPrimeraCotizacion?: boolean
+  /** Lo comparten las entregas de un mismo envío: una recogida, un móvil, hasta 5 destinos. */
+  envioId?: string
+  tipo?: TipoServicio
   emprendimientoId: string
   // Datos del pedido comercial
   referencia: string
   producto: string
+  /** En una compra: lo máximo autorizado, y al recogerla lo que costó. */
   valorProducto: number
   destinatario: { nombre: string; telefono: string }
   // Servicio logístico
@@ -202,7 +211,8 @@ export type Receptor = 'movil' | 'central' | 'emprendimiento'
 export interface Pago {
   id: string
   domicilioId: string
-  tipo: 'abono' | 'recaudo' | 'posterior'
+  /** 'recogida': lo que paga un invitado al entregar el paquete. No reduce el saldo de quien recibe. */
+  tipo: 'abono' | 'recaudo' | 'posterior' | 'recogida'
   importe: number
   medio: Medio
   receptor: Receptor
@@ -298,6 +308,11 @@ export interface ResumenServicio {
   recogida: Punto
   /** Solo la zona y un punto aproximado: la dirección aparece al asignarse. */
   destino: { zona: string; lat: number; lng: number }
+  /** Todas las entregas del envío; la primera es `destino`. */
+  destinos: { zona: string; lat: number; lng: number }[]
+  tipo?: TipoServicio
+  /** Lo máximo que tendría que pagar el móvil en la tienda. */
+  compra?: number
   distanciaKm: number
   /** De la última ubicación del móvil a la recogida, en línea recta y a 100 m. Null si no la comparte. */
   aRecogidaKm: number | null
@@ -349,6 +364,18 @@ export interface RecaudoEntrada {
   referencia: string
 }
 
+/** Lo propio de cada entrega; la recogida es una sola para todo el envío. */
+export interface EntregaEntrada {
+  referencia: string
+  producto: string
+  valorProducto: number
+  destinatario: { nombre: string; telefono: string }
+  entrega: Punto
+  indicaciones: string
+  quienPaga: QuienPaga
+  abono?: { importe: number; medio: Medio; referencia: string; confirmado: boolean }
+}
+
 export interface Comandos {
   registrarCuenta:
     | { rol: 'emprendimiento'; nombre: string; correo: string; telefono: string; negocio: string; punto: Punto }
@@ -362,6 +389,7 @@ export interface Comandos {
         licencia: { numero: string; vence: number }
         soat: { numero: string; vence: number }
       }
+  registrarInvitado: { nombre: string; telefono: string; punto: Punto }
   cambiarEstadoCuenta: { usuarioId: string; estado: 'aprobada' | 'rechazada' | 'suspendida'; motivo: string }
   cambiarSubrol: { usuarioId: string; subrol: Subrol }
   actualizarDocumento: { tipo: TipoDocumento; numero: string; vence: number }
@@ -371,19 +399,10 @@ export interface Comandos {
   guardarDireccion: { etiqueta: string; punto: Punto }
   borrarDireccion: { direccionId: string }
 
-  crearDomicilio: {
-    emprendimientoId: string
-    referencia: string
-    producto: string
-    valorProducto: number
-    destinatario: { nombre: string; telefono: string }
-    recogida: Punto
-    entrega: Punto
-    indicaciones: string
-    quienPaga: QuienPaga
-    abono?: { importe: number; medio: Medio; referencia: string; confirmado: boolean }
-  }
-  cotizar: { domicilioId: string; importe: number }
+  preferenciaCotizacion: { domicilioId: string; activar: boolean }
+  crearDomicilio: EntregaEntrada & { aceptarPrimeraCotizacion?: boolean; emprendimientoId: string; recogida: Punto; tipo?: TipoServicio; otras?: EntregaEntrada[] }
+  /** `otras`: las demás entregas del mismo envío. Se cotizan y se responden juntas. */
+  cotizar: { domicilioId: string; importe: number; otras?: { domicilioId: string; importe: number }[] }
   responderCotizacion: {
     domicilioId: string
     version: number
@@ -391,11 +410,18 @@ export interface Comandos {
     /** Parte del domicilio a cargo del emprendimiento; obligatoria si el pago es mixto. */
     parteEmprendimiento?: number
     motivo?: string
+    otras?: { domicilioId: string; version: number; parteEmprendimiento?: number }[]
   }
   ofertar: { domicilioId: string }
   retirarOferta: { domicilioId: string }
   asignar: { domicilioId: string; movilId: string; asignacionPrevia: string | null; motivo: string }
-  recoger: { domicilioId: string }
+  recoger: {
+    domicilioId: string
+    /** Cómo pagó el invitado, si le corresponde pagar. El importe lo pone el sistema. */
+    cobro?: { medio: Medio; referencia: string }
+    /** Lo que costó la compra. */
+    compra?: number
+  }
   entregar: { domicilioId: string; recaudos: RecaudoEntrada[]; prueba: Prueba; nota: string }
   reportarNovedad: { domicilioId: string; motivo: MotivoNovedad; detalle: string }
   resolverNovedad: {

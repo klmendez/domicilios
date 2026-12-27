@@ -2,8 +2,8 @@
 // Función pura: recibe el estado y un comando, y devuelve el estado nuevo o lanza ErrorDominio.
 // Cada comando equivale a una transacción de servidor: o se aplica entero o no se aplica.
 import {
-  ESTADOS_CERRADOS, asignacionVigente, cargosDestinatario, cotizacionActual, impedimentoMovil,
-  movimientosPendientes, nombreContraparte, nombreMovil, saldoCargo, saldoDestinatario, tienePermiso, zonaDe,
+  ESTADOS_CERRADOS, MAXIMO_ENTREGAS, MAXIMO_INVITADO, asignacionVigente, cargosDestinatario, cobroAlRecoger, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, impedimentoMovil,
+  movimientosPendientes, nombreContraparte, nombreMovil, porDecidirJuntas, saldoCargo, saldoDestinatario, tienePermiso, zonaDe,
   type Permiso,
 } from './consultas'
 import type {
@@ -124,10 +124,18 @@ class Transaccion {
     this.cargo({ emprendimientoId, domicilioId, concepto, deudor: 'emprendimiento', acreedor: 'central', importe, periodo })
     this.movimiento({ contraparte: 'emprendimiento', contraparteId: emprendimientoId, concepto: texto, importe, domicilioId })
   }
-  /** Quien se ofreció y no lo lleva se entera: no debe quedarse esperando. */
-  soltarOfertas(d: Domicilio, texto: string, menos?: string) {
-    for (const o of this.db.ofertas) if (o.domicilioId === d.id && o.movilId !== menos) this.avisar(o.movilId, texto)
-    this.db.ofertas = this.db.ofertas.filter((o) => o.domicilioId !== d.id)
+  /** Quien se ofreció y no lo lleva se entera: no debe quedarse esperando. Un aviso por envío. */
+  soltarOfertas(lista: Domicilio[], texto: string, menos?: string) {
+    const suya = (o: { domicilioId: string }) => lista.some((d) => d.id === o.domicilioId)
+    for (const m of new Set(this.db.ofertas.filter(suya).map((o) => o.movilId))) if (m !== menos) this.avisar(m, `${this.rotulo(lista)} ${texto}`)
+    this.db.ofertas = this.db.ofertas.filter((o) => !suya(o))
+  }
+  rotulo = (lista: Domicilio[]) => (lista.length > 1 ? `${lista[0].codigo} con ${lista.length} entregas` : lista[0].codigo)
+  /** Las entregas de un envío se deciden juntas: nadie responde o cotiza solo una parte. */
+  exigirTodas(d: Domicilio, ids: string[], verbo: string): Domicilio[] {
+    const lista = porDecidirJuntas(this.db, d)
+    exigir(ids.length === lista.length && lista.every((x) => ids.includes(x.id)), `${verbo} juntas las ${lista.length} entregas de ${lista[0].codigo}.`)
+    return lista
   }
   cerrarAsignacion(d: Domicilio) {
     const a = asignacionVigente(this.db, d.id)
@@ -135,7 +143,9 @@ class Transaccion {
   }
   cerrar(d: Domicilio) {
     this.cerrarAsignacion(d)
-    this.soltarOfertas(d, `${d.codigo} ya no está disponible.`)
+    // Si el envío sigue con sus otras entregas, quien se ofreció sigue en pie.
+    if (delEnvio(this.db, d).some((x) => x.id !== d.id && x.estado === 'aceptado')) this.db.ofertas = this.db.ofertas.filter((o) => o.domicilioId !== d.id)
+    else this.soltarOfertas([d], 'ya no está disponible.')
     d.cerrado = this.ahora
     // El enlace deja de servir poco después de terminar el servicio.
     if (d.seguimiento) d.seguimiento.vence = Math.min(d.seguimiento.vence, this.ahora + 2 * HORA)
@@ -144,6 +154,12 @@ class Transaccion {
   /** Aplica un pago verificado a los cargos del destinatario y genera los movimientos que origina. */
   aplicarPago(p: Pago) {
     const d = this.domicilio(p.domicilioId)
+    if (p.tipo === 'recogida') {
+      p.estado = 'verificado'
+      this.movimiento({ contraparte: 'emprendimiento', contraparteId: d.emprendimientoId, concepto: `Pago al recoger ${d.codigo}`, importe: -p.importe, domicilioId: d.id })
+      if (p.receptor === 'movil') this.movimiento({ contraparte: 'movil', contraparteId: p.movilId!, concepto: `Efectivo recaudado ${d.codigo}`, importe: p.importe, domicilioId: d.id })
+      return
+    }
     let cargos = cargosDestinatario(this.db, d.id)
     // RFN04: un abono previo solo reduce el saldo del producto.
     if (p.tipo === 'abono') cargos = cargos.filter((c) => c.concepto === 'producto')
@@ -180,6 +196,39 @@ class Transaccion {
 
 type Manejador<K extends TipoComando> = (t: Transaccion, datos: Comandos[K]) => string | void
 
+function responderPrecio(t: Transaccion, una: Domicilio, { domicilioId, version, acepta, parteEmprendimiento, motivo, otras = [] }: Comandos['responderCotizacion'], automatica = false) {
+  exigir(una.estado === 'cotizado', `El domicilio ${una.codigo} no tiene una cotización por responder.`)
+  const respuestas = [{ domicilioId, version, parteEmprendimiento }, ...otras]
+  const lista = t.exigirTodas(una, respuestas.map((x) => x.domicilioId), 'Responde')
+  for (const d of lista) {
+    const r = respuestas.find((x) => x.domicilioId === d.id)!
+    const c = cotizacionActual(d)!
+    exigir(c.version === r.version, 'La cotización cambió. Revisa el nuevo valor.')
+    c.respuesta = { acepta, actorId: d.emprendimientoId, fecha: t.ahora, motivo }
+    if (!acepta) {
+      t.pasar(d, ['cotizado'], 'rechazado')
+      t.evento(d, 'Cotización rechazada', motivo ?? '')
+      continue
+    }
+    exigir(c.vence >= t.ahora, 'La cotización venció. Pide una nueva a la central.')
+    const parte = d.quienPaga === 'emprendimiento' ? c.importe : d.quienPaga === 'destinatario' ? 0 : r.parteEmprendimiento
+    exigir(parte !== undefined, 'Indica cuánto paga cada parte.')
+    exigirImporte(parte, 'La parte del emprendimiento')
+    exigir(parte <= c.importe, 'La parte del emprendimiento no puede superar el valor del domicilio.')
+    const base = { domicilioId: d.id, emprendimientoId: d.emprendimientoId, concepto: 'domicilio', acreedor: 'central' } as const
+    if (c.importe - parte > 0) t.cargo({ ...base, deudor: 'destinatario', importe: c.importe - parte })
+    if (parte > 0) t.cargo({ ...base, deudor: 'emprendimiento', importe: parte })
+    t.pasar(d, ['cotizado'], 'aceptado')
+    d.seguimiento ??= { token: t.ctx.nuevoId(), revocado: false, vence: 0 }
+    d.seguimiento.vence = t.ahora + t.db.configuracion.vigenciaEnlaceHoras * HORA
+    t.evento(d, automatica ? 'Cotización aceptada automáticamente' : 'Cotización aceptada', `${pesos(c.importe)}: destinatario ${pesos(c.importe - parte)}, emprendimiento ${pesos(parte)}`)
+  }
+  const nombre = t.rotulo(lista)
+  if (!acepta) return t.avisar('central', `${nombre}: cotización rechazada.`, lista[0].id)
+  t.avisar('central', `${nombre} aceptado: listo para asignar.`, lista[0].id)
+  for (const m of t.db.moviles) if (!impedimentoMovil(t.db, m, t.ahora)) t.avisar(m.id, `Nuevo servicio disponible: ${nombre}.`)
+}
+
 const manejadores: { [K in TipoComando]: Manejador<K> } = {
   // ---------------------------------------------------------------- Cuentas
   registrarCuenta(t, x) {
@@ -211,6 +260,16 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     }
     t.db.usuarios.push({ id, nombre: x.nombre.trim(), correo, telefono: x.telefono.trim(), rol: x.rol, estado: 'pendiente', creado: t.ahora })
     t.avisar('central', `${x.nombre.trim()} solicita una cuenta de ${x.rol === 'movil' ? 'móvil' : 'emprendimiento'}.`)
+    return id
+  },
+
+  registrarInvitado(t, x) {
+    exigirTexto(x.nombre, 'El nombre')
+    exigir(x.telefono.replace(/\D/g, '').length >= 7, 'Escribe un teléfono válido.')
+    exigirTexto(x.punto.direccion, 'La dirección')
+    const id = t.ctx.nuevoId()
+    t.db.emprendimientos.push({ id, nombre: x.nombre.trim(), punto: x.punto, direcciones: [] })
+    t.db.usuarios.push({ id, nombre: x.nombre.trim(), correo: `${id}@invitados.domi.invalid`, telefono: x.telefono.trim(), rol: 'emprendimiento', invitado: true, estado: 'aprobada', creado: t.ahora })
     return id
   },
 
@@ -299,77 +358,93 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     exigir(u.rol === 'emprendimiento' ? x.emprendimientoId === u.id : tienePermiso(u, 'despacho'), 'Tu perfil no tiene permiso para esta acción.')
     t.emprendimiento(x.emprendimientoId)
     exigir(t.db.usuarios.find((y) => y.id === x.emprendimientoId)?.estado === 'aprobada', 'El emprendimiento no está aprobado.')
-    exigirTexto(x.producto, 'El producto')
-    exigirTexto(x.destinatario.nombre, 'El nombre del destinatario')
-    exigir(x.destinatario.telefono.replace(/\D/g, '').length >= 7, 'Escribe un teléfono válido del destinatario.')
-    exigirTexto(x.recogida.direccion, 'La dirección de recogida')
-    exigirTexto(x.entrega.direccion, 'La dirección de entrega')
-    exigirImporte(x.valorProducto, 'El valor del producto')
-    exigir(zonaDe(t.db, x.recogida), 'El punto de recogida está fuera de la zona de cobertura.')
-    const zona = zonaDe(t.db, x.entrega)
-    exigir(zona, 'El punto de entrega está fuera de la zona de cobertura.')
-
-    const id = t.ctx.nuevoId()
-    t.db.consecutivo.domicilio += 1
-    const { abono, ...datos } = x
-    const d: Domicilio = {
-      ...datos, id, codigo: `DOM-${t.db.consecutivo.domicilio}`, zonaId: zona.id, estado: 'solicitado',
-      cotizaciones: [], novedades: [], creado: t.ahora,
-      codigoEntrega: String(parseInt(t.ctx.nuevoId().replace(/\D/g, '').slice(0, 8) || '0', 10) % 10000).padStart(4, '0'),
+    const { emprendimientoId, recogida, tipo, otras = [], aceptarPrimeraCotizacion, ...primera } = x
+    if (aceptarPrimeraCotizacion) exigir(u.id === emprendimientoId, 'Solo quien solicita puede autorizar el precio.')
+    const invitado = esInvitado(t.db, emprendimientoId)
+    if (invitado) {
+      const abiertos = t.db.domicilios.filter((d) => d.emprendimientoId === emprendimientoId && !ESTADOS_CERRADOS.includes(d.estado))
+      exigir(new Set(abiertos.map((d) => d.envioId ?? d.id)).size < MAXIMO_INVITADO, `Tienes ${MAXIMO_INVITADO} pedidos en curso. Espera a que termine uno para pedir otro.`)
     }
-    t.db.domicilios.push(d)
-    if (x.valorProducto > 0)
-      t.cargo({ domicilioId: id, emprendimientoId: x.emprendimientoId, concepto: 'producto', deudor: 'destinatario', acreedor: 'emprendimiento', importe: x.valorProducto })
-    t.evento(d, 'Solicitado', `${x.producto} para ${x.destinatario.nombre}`)
-    if (abono && abono.importe > 0)
-      manejadores.registrarPago(t, { ...abono, domicilioId: id, receptor: 'emprendimiento' })
-    t.avisar('central', `Nueva solicitud ${d.codigo}.`, id)
-    return id
-  },
+    if (tipo) {
+      exigir(invitado, 'Ese tipo de servicio es solo para invitados.')
+      exigir(!otras.length, 'Una compra o una vuelta lleva una sola entrega.')
+      if (tipo === 'compra') {
+        exigirImporte(x.valorProducto, 'El máximo para la compra', 1)
+        exigir(x.quienPaga === 'destinatario' && !x.abono, 'La compra la paga quien la recibe.')
+      } else exigir(x.valorProducto === 0, 'Una vuelta no lleva cobro de producto.')
+    }
+    exigir(otras.length < MAXIMO_ENTREGAS, `Un envío admite hasta ${MAXIMO_ENTREGAS} entregas.`)
+    const envioId = otras.length ? t.ctx.nuevoId() : undefined
+    const lista = [primera, ...otras].map((y) => {
+      exigirTexto(y.producto, 'El producto')
+      exigirTexto(y.destinatario.nombre, 'El nombre del destinatario')
+      exigir(y.destinatario.telefono.replace(/\D/g, '').length >= 7, 'Escribe un teléfono válido del destinatario.')
+      exigirTexto(recogida.direccion, 'La dirección de recogida')
+      exigirTexto(y.entrega.direccion, 'La dirección de entrega')
+      exigirImporte(y.valorProducto, 'El valor del producto')
+      exigir(zonaDe(t.db, recogida), 'El punto de recogida está fuera de la zona de cobertura.')
+      const zona = zonaDe(t.db, y.entrega)
+      exigir(zona, 'El punto de entrega está fuera de la zona de cobertura.')
 
-  cotizar(t, { domicilioId, importe }) {
-    const u = t.central('despacho')
-    exigirImporte(importe, 'La cotización', 1)
-    const d = t.domicilio(domicilioId)
-    // RO03: cambiar el precio tras la aceptación exige una nueva autorización.
-    if (d.estado === 'aceptado') t.anularCargos(d, (c) => c.concepto === 'domicilio')
-    t.pasar(d, ['solicitado', 'cotizado', 'rechazado', 'aceptado'], 'cotizado')
-    t.soltarOfertas(d, `${d.codigo} ya no está disponible.`)
-    const version = d.cotizaciones.length + 1
-    d.cotizaciones.push({
-      version, importe, creada: t.ahora, autorId: u.id, vence: t.ahora + t.db.configuracion.vigenciaCotizacionMin * 60_000,
+      const id = t.ctx.nuevoId()
+      t.db.consecutivo.domicilio += 1
+      const { abono, ...datos } = y
+      const d: Domicilio = {
+        ...datos, ...(aceptarPrimeraCotizacion && { aceptarPrimeraCotizacion: true }), emprendimientoId, recogida, ...(envioId && { envioId }), ...(tipo && { tipo }),
+        id, codigo: `DOM-${t.db.consecutivo.domicilio}`, zonaId: zona.id, estado: 'solicitado',
+        cotizaciones: [], novedades: [], creado: t.ahora,
+        codigoEntrega: String(parseInt(t.ctx.nuevoId().replace(/\D/g, '').slice(0, 8) || '0', 10) % 10000).padStart(4, '0'),
+      }
+      t.db.domicilios.push(d)
+      // El valor de una compra solo se conoce al hacerla.
+      if (y.valorProducto > 0 && tipo !== 'compra')
+        t.cargo({ domicilioId: id, emprendimientoId, concepto: 'producto', deudor: 'destinatario', acreedor: 'emprendimiento', importe: y.valorProducto })
+      t.evento(d, 'Solicitado', `${y.producto} para ${y.destinatario.nombre}`)
+      if (abono && abono.importe > 0)
+        manejadores.registrarPago(t, { ...abono, domicilioId: id, receptor: 'emprendimiento' })
+      return d
     })
-    t.evento(d, 'Cotizado', `${pesos(importe)} · versión ${version}`)
-    t.auditar('Precio', `${d.codigo}: cotización v${version} por ${pesos(importe)}`)
-    t.avisar(d.emprendimientoId, `${d.codigo} cotizado en ${pesos(importe)}. Acéptalo o recházalo.`, d.id)
+    t.avisar('central', `Nueva solicitud ${t.rotulo(lista)}.`, lista[0].id)
+    return lista[0].id
   },
 
-  responderCotizacion(t, { domicilioId, version, acepta, parteEmprendimiento, motivo }) {
-    const d = t.domicilioPropio(domicilioId)
-    exigir(d.estado === 'cotizado', `El domicilio ${d.codigo} no tiene una cotización por responder.`)
-    const c = cotizacionActual(d)!
-    exigir(c.version === version, 'La cotización cambió. Revisa el nuevo valor.')
-    c.respuesta = { acepta, actorId: t.actor.id, fecha: t.ahora, motivo }
-    if (!acepta) {
-      t.pasar(d, ['cotizado'], 'rechazado')
-      t.evento(d, 'Cotización rechazada', motivo ?? '')
-      t.avisar('central', `${d.codigo}: cotización rechazada.`, d.id)
+  preferenciaCotizacion(t, { domicilioId, activar }) {
+    const lista = porDecidirJuntas(t.db, t.domicilioPropio(domicilioId))
+    exigir(lista.every((d) => d.estado === 'solicitado'), 'La central ya envió un precio. Revisa la cotización.')
+    for (const d of lista) d.aceptarPrimeraCotizacion = activar
+  },
+
+  cotizar(t, { domicilioId, importe, otras = [] }) {
+    const u = t.central('despacho')
+    const importes = [{ domicilioId, importe }, ...otras]
+    for (const x of importes) exigirImporte(x.importe, 'La cotización', 1)
+    const lista = t.exigirTodas(t.domicilio(domicilioId), importes.map((x) => x.domicilioId), 'Cotiza')
+    for (const d of lista) {
+      const valor = importes.find((x) => x.domicilioId === d.id)!.importe
+      // RO03: cambiar el precio tras la aceptación exige una nueva autorización.
+      if (d.estado === 'aceptado') t.anularCargos(d, (c) => c.concepto === 'domicilio')
+      t.pasar(d, ['solicitado', 'cotizado', 'rechazado', 'aceptado'], 'cotizado')
+      const version = d.cotizaciones.length + 1
+      d.cotizaciones.push({
+        version, importe: valor, creada: t.ahora, autorId: u.id, vence: t.ahora + t.db.configuracion.vigenciaCotizacionMin * 60_000,
+      })
+      t.evento(d, 'Cotizado', `${pesos(valor)} · versión ${version}`)
+      t.auditar('Precio', `${d.codigo}: cotización v${version} por ${pesos(valor)}`)
+    }
+    t.soltarOfertas(lista, 'ya no está disponible.')
+    const total = importes.reduce((s, x) => s + x.importe, 0)
+    if (lista.every((d) => d.aceptarPrimeraCotizacion && d.cotizaciones.length === 1)) {
+      const respuestas = lista.map((d) => ({ domicilioId: d.id, version: 1, parteEmprendimiento: Math.floor(cotizacionActual(d)!.importe / 2) }))
+      const [primera, ...otras] = respuestas
+      responderPrecio(t, lista[0], { ...primera, acepta: true, otras }, true)
+      t.avisar(lista[0].emprendimientoId, `${t.rotulo(lista)}: cotización de ${pesos(total)} aceptada automáticamente.`, lista[0].id)
       return
     }
-    exigir(c.vence >= t.ahora, 'La cotización venció. Pide una nueva a la central.')
-    const parte = d.quienPaga === 'emprendimiento' ? c.importe : d.quienPaga === 'destinatario' ? 0 : parteEmprendimiento
-    exigir(parte !== undefined, 'Indica cuánto paga cada parte.')
-    exigirImporte(parte, 'La parte del emprendimiento')
-    exigir(parte <= c.importe, 'La parte del emprendimiento no puede superar el valor del domicilio.')
-    const base = { domicilioId: d.id, emprendimientoId: d.emprendimientoId, concepto: 'domicilio', acreedor: 'central' } as const
-    if (c.importe - parte > 0) t.cargo({ ...base, deudor: 'destinatario', importe: c.importe - parte })
-    if (parte > 0) t.cargo({ ...base, deudor: 'emprendimiento', importe: parte })
-    t.pasar(d, ['cotizado'], 'aceptado')
-    d.seguimiento ??= { token: t.ctx.nuevoId(), revocado: false, vence: 0 }
-    d.seguimiento.vence = t.ahora + t.db.configuracion.vigenciaEnlaceHoras * HORA
-    t.evento(d, 'Cotización aceptada', `${pesos(c.importe)}: destinatario ${pesos(c.importe - parte)}, emprendimiento ${pesos(parte)}`)
-    t.avisar('central', `${d.codigo} aceptado: listo para asignar.`, d.id)
-    for (const m of t.db.moviles) if (!impedimentoMovil(t.db, m, t.ahora)) t.avisar(m.id, `Nuevo servicio disponible: ${d.codigo}.`)
+    t.avisar(lista[0].emprendimientoId, `${t.rotulo(lista)} cotizado en ${pesos(total)}. Acéptalo o recházalo.`, lista[0].id)
+  },
+
+  responderCotizacion(t, datos) {
+    return responderPrecio(t, t.domicilioPropio(datos.domicilioId), datos)
   },
 
   ofertar(t, { domicilioId }) {
@@ -379,44 +454,80 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     const impedimento = impedimentoMovil(t.db, m, t.ahora)
     exigir(!impedimento, `No puedes ofertar: ${impedimento?.toLowerCase()}.`)
     if (t.db.ofertas.some((o) => o.domicilioId === d.id && o.movilId === m.id)) return
-    t.db.ofertas.push({ id: t.ctx.nuevoId(), domicilioId: d.id, movilId: m.id, fecha: t.ahora })
-    t.avisar('central', `${nombreMovil(t.db, m.id)} ofertó por ${d.codigo}.`, d.id)
+    const lista = porDecidirJuntas(t.db, d)
+    for (const x of lista) t.db.ofertas.push({ id: t.ctx.nuevoId(), domicilioId: x.id, movilId: m.id, fecha: t.ahora })
+    t.avisar('central', `${nombreMovil(t.db, m.id)} ofertó por ${t.rotulo(lista)}.`, lista[0].id)
   },
   retirarOferta(t, { domicilioId }) {
     const u = t.rol('movil')
-    t.db.ofertas = t.db.ofertas.filter((o) => !(o.domicilioId === domicilioId && o.movilId === u.id))
+    const d = t.db.domicilios.find((x) => x.id === domicilioId)
+    const lista = d ? delEnvio(t.db, d) : []
+    t.db.ofertas = t.db.ofertas.filter((o) => !(o.movilId === u.id && lista.some((x) => x.id === o.domicilioId)))
   },
 
   asignar(t, { domicilioId, movilId, asignacionPrevia, motivo }) {
     t.central('despacho')
-    const d = t.domicilio(domicilioId)
-    const previa = asignacionVigente(t.db, d.id)
+    const una = t.domicilio(domicilioId)
+    const previa = asignacionVigente(t.db, una.id)
     // Dos operadores que asignan a la vez: solo gana el primero.
-    exigir((previa?.id ?? null) === asignacionPrevia, `Otra persona ya cambió la asignación de ${d.codigo}.`)
+    exigir((previa?.id ?? null) === asignacionPrevia, `Otra persona ya cambió la asignación de ${una.codigo}.`)
     exigir(previa?.movilId !== movilId, 'El servicio ya está asignado a ese móvil.')
     const m = t.movil(movilId)
     const impedimento = impedimentoMovil(t.db, m, t.ahora)
     exigir(!impedimento, `${nombreMovil(t.db, movilId)} no puede recibir el servicio: ${impedimento?.toLowerCase()}.`)
+    // Un envío nunca se reparte entre dos móviles: pasa todo lo que falte por entregar.
+    const lista = previa ? delEnvio(t.db, una).filter((x) => asignacionVigente(t.db, x.id)) : porDecidirJuntas(t.db, una)
+    for (const x of lista) exigir(x === una || x.estado !== 'novedad', `Resuelve primero la novedad de ${x.codigo}.`)
     if (previa) {
       exigirTexto(motivo, 'El motivo de la reasignación')
-      previa.cerrada = t.ahora
-      t.avisar(previa.movilId, `${d.codigo} fue reasignado a otro móvil.`)
+      t.avisar(previa.movilId, `${t.rotulo(lista)} fue reasignado a otro móvil.`)
     }
-    // Una devolución sigue siendo devolución aunque cambie de móvil.
-    if (d.estado !== 'devolucion_en_curso') t.pasar(d, previa ? ['asignado', 'recogido'] : ['aceptado'], 'asignado')
-    t.db.asignaciones.push({ id: t.ctx.nuevoId(), domicilioId: d.id, movilId, fecha: t.ahora })
-    t.soltarOfertas(d, `${d.codigo} quedó con otro móvil.`, movilId)
-    t.evento(d, previa ? 'Reasignado' : 'Asignado', `${nombreMovil(t.db, movilId)}${previa ? ` · ${motivo.trim()}` : ''}`)
-    t.auditar('Asignación', `${d.codigo} → ${nombreMovil(t.db, movilId)}${previa ? ` (antes ${nombreMovil(t.db, previa.movilId)}: ${motivo.trim()})` : ''}`)
-    t.avisar(movilId, `Te asignaron ${d.codigo}.`, d.id)
-    t.avisar(d.emprendimientoId, `${d.codigo} asignado a ${nombreMovil(t.db, movilId)}.`, d.id)
+    for (const d of lista) {
+      const suya = asignacionVigente(t.db, d.id)
+      if (suya) suya.cerrada = t.ahora
+      // Una devolución sigue siendo devolución aunque cambie de móvil.
+      if (d.estado !== 'devolucion_en_curso') t.pasar(d, previa ? ['asignado', 'recogido'] : ['aceptado'], 'asignado')
+      t.db.asignaciones.push({ id: t.ctx.nuevoId(), domicilioId: d.id, movilId, fecha: t.ahora })
+      t.evento(d, previa ? 'Reasignado' : 'Asignado', `${nombreMovil(t.db, movilId)}${previa ? ` · ${motivo.trim()}` : ''}`)
+      t.auditar('Asignación', `${d.codigo} → ${nombreMovil(t.db, movilId)}${previa ? ` (antes ${nombreMovil(t.db, previa.movilId)}: ${motivo.trim()})` : ''}`)
+    }
+    t.soltarOfertas(lista, 'quedó con otro móvil.', movilId)
+    t.avisar(movilId, `Te asignaron ${t.rotulo(lista)}.`, lista[0].id)
+    t.avisar(una.emprendimientoId, `${t.rotulo(lista)} asignado a ${nombreMovil(t.db, movilId)}.`, lista[0].id)
   },
 
-  recoger(t, { domicilioId }) {
-    const d = t.domicilioAsignado(domicilioId)
-    t.pasar(d, ['asignado'], 'recogido')
-    t.evento(d, 'Recogido')
-    t.avisar(d.emprendimientoId, `${d.codigo} fue recogido y va en camino.`, d.id)
+  recoger(t, { domicilioId, cobro, compra }) {
+    const una = t.domicilioAsignado(domicilioId)
+    exigir(una.estado === 'asignado', `El domicilio ${una.codigo} cambió de estado. Revisa la información actualizada.`)
+    const lista = delEnvio(t.db, una).filter((x) => x.estado === 'asignado')
+    const total = lista.reduce((s, d) => s + cobroAlRecoger(t.db, d), 0)
+    if (total) {
+      exigir(cobro, `Cobra ${pesos(total)} a quien entrega el paquete.`)
+      if (cobro.medio !== 'efectivo') exigirTexto(cobro.referencia, 'La referencia de la transferencia')
+    }
+    if (compraPorRegistrar(t.db, una)) {
+      exigirImporte(compra ?? 0, 'Lo que costó la compra', 1)
+      exigir(compra! <= una.valorProducto, `La compra supera los ${pesos(una.valorProducto)} autorizados. Llama a quien la pidió.`)
+      una.valorProducto = compra!
+      t.cargo({ domicilioId: una.id, emprendimientoId: una.emprendimientoId, concepto: 'producto', deudor: 'destinatario', acreedor: 'central', importe: compra! })
+      t.movimiento({ contraparte: 'movil', contraparteId: t.actor.id, concepto: `Compra pagada ${una.codigo}`, importe: -compra!, domicilioId: una.id })
+    }
+    for (const d of lista) {
+      const importe = cobroAlRecoger(t.db, d)
+      if (importe) {
+        const enEfectivo = cobro!.medio === 'efectivo'
+        const p: Pago = {
+          id: t.ctx.nuevoId(), domicilioId: d.id, tipo: 'recogida', importe, medio: cobro!.medio, receptor: enEfectivo ? 'movil' : 'central', movilId: t.actor.id,
+          referencia: cobro!.referencia.trim(), estado: 'informado', aplicaciones: [], registradoPor: t.nombreActor(), fecha: t.ahora,
+        }
+        t.db.pagos.push(p)
+        if (enEfectivo) t.aplicarPago(p)
+        else t.avisar('central', `Verifica la transferencia de ${pesos(importe)} de ${d.codigo}.`, d.id)
+      }
+      t.pasar(d, ['asignado'], 'recogido')
+      t.evento(d, 'Recogido', [d.tipo === 'compra' && `Compra de ${pesos(d.valorProducto)}`, importe && `Pagó ${pesos(importe)} al recoger`].filter(Boolean).join(' · '))
+    }
+    t.avisar(una.emprendimientoId, `${t.rotulo(lista)} fue recogido y va en camino.`, lista[0].id)
   },
 
   entregar(t, { domicilioId, recaudos, prueba, nota }) {

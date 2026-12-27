@@ -89,7 +89,7 @@ export function Usuarios() {
   const [nueva, setNueva] = useState(false)
   const orden = { central: 0, emprendimiento: 1, movil: 2 }
   const q = texto.trim().toLowerCase()
-  const lista = db.usuarios.filter((u) => u.estado !== 'rechazada' && (conServidor || u.rol === 'central') && (!rol || u.rol === rol) && `${u.nombre} ${u.usuario ?? ''} ${PERFIL(u)}`.toLowerCase().includes(q))
+  const lista = db.usuarios.filter((u) => u.estado !== 'rechazada' && !u.invitado && (conServidor || u.rol === 'central') && (!rol || u.rol === rol) && `${u.nombre} ${u.usuario ?? ''} ${PERFIL(u)}`.toLowerCase().includes(q))
     .sort((a, b) => orden[a.rol] - orden[b.rol] || a.nombre.localeCompare(b.nombre, 'es'))
   const u = abierta && db.usuarios.find((x) => x.id === abierta)
   return (

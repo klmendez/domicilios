@@ -3,7 +3,7 @@ import { ErrorDominio } from '../dominio/motor'
 import type { Comandos, Db, TipoComando, Usuario } from '../dominio/tipos'
 import { despachar, useAlmacen, type EnCola } from './almacen'
 import { cerrarSesion, conServidor } from './servidor'
-import { Logo, Marca } from '../ui/iconos'
+import { Marca } from '../ui/iconos'
 
 // En la demo la sesión vive por pestaña: así se puede abrir la central en una y el móvil en otra.
 // Con servidor, la guarda Supabase y es una por navegador.
@@ -83,7 +83,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     [db, usuarioId, ahora, enLinea, cola, avisos, cerrarAviso, avisar, entrar, salir, hacer, intentar],
   )
   if (fallo) return <p role="alert" className="p-8 text-center">{fallo}</p>
-  if (!valor) return <div role="status" className="grid h-dvh place-content-center justify-items-center gap-4"><Logo className="size-20 animate-surge" /><Marca /><span className="sr-only">Cargando…</span></div>
+  if (!valor) return <div role="status" className="inicio-app grid h-dvh place-content-center justify-items-center gap-4"><span className="animate-surge"><Marca grande /></span><span className="sr-only">Cargando…</span></div>
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

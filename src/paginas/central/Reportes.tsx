@@ -1,6 +1,6 @@
 import { FileSpreadsheet, ListFilter } from 'lucide-react'
 import { useState } from 'react'
-import { nombreEmprendimiento, nombreMovil, nombreZona, saldoCargo, saldoContraparte, saldoDestinatario, tarifa } from '../../dominio/consultas'
+import { esInvitado, nombreMovil, nombreZona, saldoCargo, saldoContraparte, quienPide, saldoDestinatario, tarifa } from '../../dominio/consultas'
 import type { ConceptoCargo } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Cifras, Dialogo, Lista, Texto, useEscritorio } from '../../ui/base'
@@ -38,7 +38,7 @@ function Barra({ f, setF, financiero, excel }: P & { financiero?: boolean; excel
         <Dialogo titulo="Período y filtros" alCerrar={() => setAbierto(false)}>
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setAbierto(false) }}>
             <div className="grid grid-cols-2 gap-3"><Texto etiqueta="Desde" type="date" required {...campo('desde')} /><Texto etiqueta="Hasta" type="date" required {...campo('hasta')} /></div>
-            <Lista etiqueta="Emprendimiento" {...campo('emprendimiento')} opciones={[['', 'Todos'], ...db.emprendimientos.map((e): [string, string] => [e.id, e.nombre])]} />
+            <Lista etiqueta="Emprendimiento" {...campo('emprendimiento')} opciones={[['', 'Todos'], ...db.emprendimientos.filter((e) => !esInvitado(db, e.id)).map((e): [string, string] => [e.id, e.nombre])]} />
             {!financiero && <>
               <Lista etiqueta="Móvil" {...campo('movil')} opciones={[['', 'Todos'], ...db.moviles.map((m): [string, string] => [m.id, m.codigo])]} />
               <Lista etiqueta="Zona de entrega" {...campo('zona')} opciones={[['', 'Todas'], ...db.zonas.map((z): [string, string] => [z.id, z.nombre])]} />
@@ -68,10 +68,10 @@ function Operativos({ f, setF }: P) {
     <>
       <Barra f={f} setF={setF} excel={() => descargarExcel(`domicilios ${f.desde} a ${f.hasta}`,
         ['Código', 'Creado', 'Estado', 'Emprendimiento', 'Referencia', 'Zona', 'Móvil', 'Producto COP', 'Domicilio COP', 'Verificado COP', 'Por verificar COP', 'Saldo destinatario COP'],
-        filas.map((x) => [x.d.codigo, fechaHora(x.d.creado), ESTADOS[x.d.estado], nombreEmprendimiento(db, x.d.emprendimientoId), x.d.referencia, nombreZona(db, x.d.zonaId), x.movil, x.d.valorProducto, x.tarifa, x.verificado, x.informado, x.saldo]))} />
+        filas.map((x) => [x.d.codigo, fechaHora(x.d.creado), ESTADOS[x.d.estado], quienPide(db, x.d.emprendimientoId), x.d.referencia, nombreZona(db, x.d.zonaId), x.movil, x.d.valorProducto, x.tarifa, x.verificado, x.informado, x.saldo]))} />
       <Cifras datos={[['Servicios', filas.length], ['Entregados', entregados.length], ['Domicilios', pesos(entregados.reduce((s, x) => s + x.tarifa, 0))], ['Verificado', pesos(suma((x) => x.verificado))], ['Por verificar', pesos(suma((x) => x.informado))]]} />
       <Paginas items={filas} clave={JSON.stringify(f)} etiqueta="Servicios" icono={ICONO.reportes} vacio="No hay servicios con esos filtros." llave={(x) => x.d.id}>
-        {(x) => <Fila a={`/domicilio/${x.d.id}`} icono={ICONO_ESTADO[x.d.estado]} titulo={`${x.d.codigo} · ${ESTADOS[x.d.estado]}`} detalle={[nombreEmprendimiento(db, x.d.emprendimientoId), ...(escritorio ? [x.movil, nombreZona(db, x.d.zonaId)] : [])].filter(Boolean).join(' · ')}
+        {(x) => <Fila a={`/domicilio/${x.d.id}`} icono={ICONO_ESTADO[x.d.estado]} titulo={`${x.d.codigo} · ${ESTADOS[x.d.estado]}`} detalle={[quienPide(db, x.d.emprendimientoId), ...(escritorio ? [x.movil, nombreZona(db, x.d.zonaId)] : [])].filter(Boolean).join(' · ')}
           despues={<span className="text-right"><span className="block font-semibold tabular-nums">{pesos(x.tarifa)}</span>{x.saldo > 0 && <span className="text-xs text-suave">saldo {pesos(x.saldo)}</span>}</span>} />}
       </Paginas>
     </>

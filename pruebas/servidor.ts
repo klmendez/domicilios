@@ -72,7 +72,8 @@ export async function escenario() {
   }
   const vence = Date.now() + 90 * DIA
   const negocios = [await registrar('postres', { rol: 'emprendimiento', negocio: 'Postres Luna', punto: PUNTOS.centro }), await registrar('tejidos', { rol: 'emprendimiento', negocio: 'Tejidos', punto: PUNTOS.occidente })]
+  const invitado = (await llamar<string>(pg, null, 'registrar_invitado', { usuario: 'invitado-0123456789abcdef', clave: 'x'.repeat(32), datos: { nombre: 'Rosa', telefono: '000 000 0020', punto: PUNTOS.sur } })).valor
   const moviles: string[] = []
   for (const n of [1, 2, 3]) moviles.push(await registrar(`movil${n}`, { rol: 'movil', identificacion: `ID${n}`, placa: `abc0${n}`, licencia: { numero: 'L', vence }, soat: { numero: 'S', vence } }))
-  return { pg, leer, admin, despacho, caja, negocios, moviles }
+  return { pg, leer, admin, despacho, caja, negocios, invitado, moviles }
 }

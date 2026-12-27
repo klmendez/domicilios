@@ -1,13 +1,13 @@
-import { ChevronRight, Phone, Route, X } from 'lucide-react'
+import { ChevronRight, CircleCheck, Phone, Route, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ESTADOS_ACTIVOS_MOVIL, estadoMovil, impedimentoMovil, paradas, porSitio, serviciosActivos, type EstadoMovil } from '../../dominio/consultas'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ESTADOS_ACTIVOS_MOVIL, agrupar, cuposUsados, estadoMovil, impedimentoMovil, paradas, porSitio, serviciosActivos, solicitudPorAtender, type EstadoMovil } from '../../dominio/consultas'
 import type { EstadoDomicilio, Movil } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { marcasSitios, useRutasServicios } from '../../mapa/servicios'
 import { marcaMovil, type Marca } from '../../mapa/tipos'
-import { DialogoAccion, type Accion } from '../../ui/acciones'
+import type { Accion } from '../../ui/acciones'
 import { BotonIcono, Datos, EstadoDeMovil, Incrustado, Nota, Segmentos, Telefono, claseBoton } from '../../ui/base'
 import { coloresPedidos } from '../../ui/pedido'
 import { Cabecera } from '../../ui/cabecera'
@@ -15,10 +15,11 @@ import { Ficha, useMapaServicio } from '../../ui/Ficha'
 import { diaLocal, hace, inicioDia } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
 import { FilaServicio, Filtrar } from '../../ui/ListaDomicilios'
-import { Paginas, Pantalla, Seccion } from '../../ui/pantalla'
+import { Paginas, Pantalla } from '../../ui/pantalla'
+import { AccesoAncho, AccesoCircular, AccionCircular, InicioApp } from '../../ui/inicio'
 
 // Primero lo que bloquea a una persona en la calle.
-export const POR_ATENDER: EstadoDomicilio[] = ['novedad', 'solicitado', 'aceptado', 'rechazado', 'cotizado']
+const ORDEN_ATENCION: EstadoDomicilio[] = ['novedad', 'solicitado', 'aceptado', 'rechazado', 'cotizado']
 type Vista = 'atender' | 'curso' | 'moviles'
 type Filtro = 'todos' | 'disponible' | 'servicio' | 'sin_senal'
 const FILTROS: [Filtro, string][] = [['todos', 'Todos'], ['disponible', 'Disponibles'], ['servicio', 'En servicio'], ['sin_senal', 'Sin señal']]
@@ -27,10 +28,10 @@ type Seleccion = { tipo: 'domicilio'; id: string; accion?: Accion } | { tipo: 'm
 function useOperacion(filtro: Filtro) {
   const { db, ahora } = useCuenta()
   const orden: EstadoMovil[] = ['disponible', 'ocupado', 'sin_senal', 'desconectado']
-  const flota = db.moviles.filter((m) => db.usuarios.find((u) => u.id === m.id)?.estado === 'aprobada').map((m) => ({ m, estado: estadoMovil(db, m, ahora), activos: serviciosActivos(db, m.id).length }))
+  const flota = db.moviles.filter((m) => db.usuarios.find((u) => u.id === m.id)?.estado === 'aprobada').map((m) => ({ m, estado: estadoMovil(db, m, ahora), activos: cuposUsados(db, m.id) }))
   const pasa = (x: (typeof flota)[number], f: Filtro) => f === 'todos' || (f === 'servicio' ? x.activos > 0 : x.estado === f && (f !== 'disponible' || !x.activos))
   return {
-    atender: db.domicilios.filter((d) => POR_ATENDER.includes(d.estado)).sort((a, b) => POR_ATENDER.indexOf(a.estado) - POR_ATENDER.indexOf(b.estado) || a.creado - b.creado),
+    atender: agrupar(db.domicilios.filter((d) => solicitudPorAtender(d, ahora))).sort((a, b) => ORDEN_ATENCION.indexOf(a.estado) - ORDEN_ATENCION.indexOf(b.estado) || a.creado - b.creado),
     curso: db.domicilios.filter((d) => ESTADOS_ACTIVOS_MOVIL.includes(d.estado) && d.estado !== 'novedad'),
     moviles: flota.filter((x) => pasa(x, filtro)).sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado)),
     cuantos: (f: Filtro) => flota.filter((x) => pasa(x, f)).length,
@@ -118,34 +119,30 @@ export function FilaMovil({ m, estado, activos, elegido, alElegir }: { m: Movil;
 
 /** Celular: cómo va el día y qué espera una respuesta. */
 export function InicioCentral() {
-  const { db, ahora } = useCuenta()
+  const { db, usuario, ahora } = useCuenta()
   const { atender, curso, cuantos } = useOperacion('todos')
-  const [abierta, setAbierta] = useState<{ id: string; accion: Accion } | null>(null)
-  const navegar = useNavigate()
-  const elegido = abierta && db.domicilios.find((d) => d.id === abierta.id)
   const hoy = inicioDia(diaLocal(ahora))
-  const cifras: [string, number, string][] = [
-    ['Por atender', atender.length, '/solicitudes'], ['En curso', curso.length, '/solicitudes?ver=asignado'],
-    ['Listos hoy', db.domicilios.filter((d) => d.estado === 'entregado' && (d.cerrado ?? 0) >= hoy).length, '/solicitudes?ver=entregado'], ['Libres', cuantos('disponible'), '/mapa'],
-  ]
+  const entregados = db.domicilios.filter((d) => d.estado === 'entregado' && (d.cerrado ?? 0) >= hoy).length
+  const siguiente = atender[0]
   return (
-    <Pantalla titulo="Inicio">
-      <div className="grid grid-cols-4 divide-x divide-borde overflow-hidden rounded-lg border border-borde bg-white">
-        {cifras.map(([t, n, a]) => <Link key={t} to={a} className="grid min-h-18 content-center justify-items-center gap-0.5 px-1 text-center active:bg-azul-claro"><span className={`importe text-2xl leading-7 ${t === 'Por atender' && n ? 'text-naranja-texto' : n ? 'text-azul' : 'text-suave'}`}>{n}</span><span className="text-xs leading-4 text-suave">{t}</span></Link>)}
-      </div>
-      <Seccion titulo="Por atender" n={atender.length} a="/solicitudes" enlace="Ver todas" />
-      <div className="-mt-2 flex grow flex-col">
-        <Paginas items={atender} alto={5.25} minimo={1} etiqueta="Por atender" icono={ICONO.solicitudes} vacio="Nada por atender. Las solicitudes nuevas aparecen aquí." llave={(d) => d.id}>{(d) => <FilaServicio d={d} alElegir={(accion) => (accion ? setAbierta({ id: d.id, accion }) : navegar(`/domicilio/${d.id}`))} />}</Paginas>
-      </div>
-      {abierta && elegido && <DialogoAccion accion={abierta.accion} d={elegido} alCerrar={() => setAbierta(null)} />}
-    </Pantalla>
+    <InicioApp nombre={usuario.nombre} detalle="Central DOMI" titulo="¿Cómo va la operación?">
+      <AccionCircular a="/solicitudes?ver=por-atender" icono={ICONO.solicitudes} numero={atender.length} titulo="Por atender" />
+      <nav aria-label="Accesos rápidos" className="grid shrink-0 grid-cols-3 gap-2 py-2 lg:gap-8">
+        <AccesoCircular a="/solicitudes?ver=en-curso" icono={Route} titulo="En curso" numero={curso.length} />
+        <AccesoCircular a="/solicitudes?ver=entregados-hoy" icono={CircleCheck} titulo="Listos hoy" numero={entregados} />
+        <AccesoCircular a="/mapa?ver=disponible" icono={ICONO.moviles} titulo="Móviles libres" numero={cuantos('disponible')} />
+      </nav>
+      <div className="mt-5 lg:mt-7">{siguiente ? <AccesoAncho a={`/domicilio/${siguiente.id}`} icono={ICONO.solicitudes} titulo="Siguiente solicitud" detalle={`${siguiente.codigo} · ${hace(siguiente.creado, ahora)}`} /> : <AccesoAncho a="/mapa" icono={ICONO.ubicacion} titulo="Ver la operación en el mapa" detalle="Ubicación de los domiciliarios" />}</div>
+    </InicioApp>
   )
 }
 
 /** Celular: la flota en el mapa. Al tocar un móvil, su resumen sube desde abajo. */
 export function MapaCentral() {
   const { db, ahora } = useCuenta()
-  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [parametros, setParametros] = useSearchParams()
+  const filtro = FILTROS.find(([v]) => v === parametros.get('ver'))?.[0] ?? 'todos'
+  const setFiltro = (ver: Filtro) => setParametros(ver === 'todos' ? {} : { ver }, { replace: true })
   const [id, setId] = useState<string | null>(null)
   const { moviles, cuantos } = useOperacion(filtro)
   const x = moviles.find((y) => y.m.id === id)
@@ -182,7 +179,7 @@ function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; 
   return (
     <article className="plana animate-vista pb-6">
       <header className="flex items-start justify-between gap-3 px-4 py-3">
-        <div><h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">Móvil {m.codigo}<EstadoDeMovil de={estado} activos={servicios.length} /></h2><p className="text-sm text-suave">{u.nombre} · placa {m.placa}</p></div>
+        <div><h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">Móvil {m.codigo}<EstadoDeMovil de={estado} activos={cuposUsados(db, m.id)} /></h2><p className="text-sm text-suave">{u.nombre} · placa {m.placa}</p></div>
         <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />
       </header>
       <div className="grid gap-4 px-4 text-sm">
@@ -192,7 +189,7 @@ function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; 
           ['Teléfono', <Telefono n={u.telefono} />],
           ['Ubicación', p ? `${hace(p.capturada, ahora)}${p.simulada ? ' (simulada)' : ''}` : 'No la comparte'],
           ...(p ? [['Precisión', `${Math.round(p.precision)} metros`] as [string, string]] : []),
-          ['Ocupación', `${servicios.length} de ${db.configuracion.limitePorMovil} servicios`],
+          ['Ocupación', `${cuposUsados(db, m.id)} de ${db.configuracion.limitePorMovil} servicios`],
         ]} />
       </div>
       <h3 className="px-4 pb-2 pt-5 text-sm font-semibold">Servicios asignados</h3>

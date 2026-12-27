@@ -3,9 +3,9 @@ import {
   createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
 } from 'react'
-import type { EstadoDomicilio } from '../dominio/tipos'
+import type { Domicilio, EstadoDomicilio } from '../dominio/tipos'
 import type { EstadoMovil } from '../dominio/consultas'
-import { ESTADOS, ESTADOS_MOVIL } from './formato'
+import { ESTADOS, ESTADOS_MOVIL, presentacionSolicitud } from './formato'
 import { ICONO_ESTADO } from './iconos'
 import { CabeceraDialogo } from './cabecera'
 
@@ -17,14 +17,14 @@ export const useEscritorio = () =>
 // ---------------------------------------------------------------- Botones
 type Variante = 'primario' | 'accion' | 'secundario' | 'peligro' | 'texto'
 const VARIANTES: Record<Variante, string> = {
-  primario: 'bg-azul text-white shadow-[0_1px_2px_rgb(14_36_80/0.25)] hover:bg-[#0f479f]',
+  primario: 'bg-azul bg-linear-to-br from-[#2a68cb] to-[#103e8c] text-white shadow-[0_4px_12px_-5px_rgb(21_83_183/0.45)] hover:brightness-105 disabled:bg-none disabled:brightness-100',
   accion: 'bg-azul-claro text-azul hover:bg-azul hover:text-white',
   secundario: 'border border-borde bg-white text-tinta hover:border-control hover:bg-fondo',
   peligro: 'bg-rojo-claro text-rojo-texto hover:bg-rojo hover:text-white',
   texto: 'text-azul hover:bg-azul-claro',
 }
 export const claseBoton = (v: Variante = 'primario') =>
-  `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-semibold transition-[background-color,color,border-color,scale] duration-120 active:scale-[0.97] disabled:scale-100 disabled:border-transparent disabled:bg-borde disabled:text-suave lg:min-h-9 lg:px-3 ${VARIANTES[v]}`
+  `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[14px] px-4 text-sm font-semibold transition-[background-color,color,border-color,scale,filter] duration-120 active:scale-[0.97] disabled:scale-100 disabled:border-transparent disabled:bg-borde disabled:text-suave lg:min-h-9 lg:px-3 ${VARIANTES[v]}`
 
 /** Se bloquea mientras la acción termina, para evitar envíos dobles. */
 export function Boton({ variante, icono: Icono, className = '', onClick, disabled, type = 'button', children, ...p }:
@@ -38,14 +38,14 @@ export function Boton({ variante, icono: Icono, className = '', onClick, disable
   )
 }
 export const BotonIcono = ({ icono: Icono, texto, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icono: LucideIcon; texto: string }) => (
-  <button type="button" {...p} aria-label={texto} title={texto} className={`grid size-11 shrink-0 place-items-center rounded-md transition-colors hover:bg-borde/60 active:scale-95 lg:size-9 ${className}`}><Icono size={20} strokeWidth={1.8} aria-hidden /></button>
+  <button type="button" {...p} aria-label={texto} title={texto} className={`grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-borde/60 active:scale-95 lg:size-9 ${className}`}><Icono size={20} strokeWidth={1.8} aria-hidden /></button>
 )
 
 // ------------------------------------------------------------ Composición
 export function Vacio({ icono: Icono = Inbox, children, accion }: { icono?: LucideIcon; children: ReactNode; accion?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-5 text-center text-suave">
-      <span className="grid size-11 place-items-center rounded-full bg-azul-claro text-azul"><Icono size={20} strokeWidth={1.8} aria-hidden /></span>
+      <span className="mb-2 grid size-15 place-items-center rounded-full bg-white text-azul ring-8 ring-azul-claro/70"><Icono size={26} strokeWidth={1.75} aria-hidden /></span>
       <p className="max-w-[34ch]">{children}</p>{accion}
     </div>
   )
@@ -57,13 +57,13 @@ export const Cifras = ({ datos }: { datos: [string, ReactNode][] }) => (
 )
 
 // ---------------------------------------------------------------- Estados
-export type Tono = 'azul' | 'verde' | 'naranja' | 'ambar' | 'rojo' | 'gris'
+export type Tono = 'azul' | 'verde' | 'naranja' | 'ambar' | 'rojo' | 'gris' | 'morado'
 export const TONOS: Record<Tono, string> = {
   azul: 'bg-azul-claro text-azul', verde: 'bg-verde-claro text-verde-texto', naranja: 'bg-naranja-claro text-naranja-texto',
-  ambar: 'bg-ambar-claro text-ambar-texto', rojo: 'bg-rojo-claro text-rojo-texto', gris: 'bg-[#eef1f5] text-[#505c70]',
+  ambar: 'bg-ambar-claro text-ambar-texto', rojo: 'bg-rojo-claro text-rojo-texto', gris: 'bg-[#eef1f5] text-[#505c70]', morado: 'bg-[#f0eafa] text-[#6941c6]',
 }
 export const Insignia = ({ tono = 'gris', icono: Icono, children }: { tono?: Tono; icono?: LucideIcon; children: ReactNode }) => (
-  <span className={`inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-sm px-1.5 text-xs font-semibold transition-colors duration-250 ${TONOS[tono]}`}>
+  <span className={`inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-semibold transition-colors duration-250 ${TONOS[tono]}`}>
     {Icono && <Icono size={14} strokeWidth={2.1} aria-hidden />}{children}
   </span>
 )
@@ -74,6 +74,11 @@ export const TONO_ESTADO: Record<EstadoDomicilio, Tono> = {
 }
 /** `solo`: sin icono, cuando la fila ya lo muestra. */
 export const Estado = ({ de, solo }: { de: EstadoDomicilio; solo?: boolean }) => <Insignia key={de} tono={TONO_ESTADO[de]} icono={solo ? undefined : ICONO_ESTADO[de]}>{ESTADOS[de]}</Insignia>
+export function EstadoSolicitud({ d, ahora, solo, compacta }: { d: Domicilio; ahora: number; solo?: boolean; compacta?: boolean }) {
+  const estado = presentacionSolicitud(d, ahora)
+  if (!estado) return <Estado de={d.estado} solo={solo} />
+  return <span title={estado.texto}><Insignia tono={estado.tono} icono={solo ? undefined : ICONO_ESTADO[d.estado]}>{compacta ? estado.corto : estado.texto}</Insignia></span>
+}
 const MOVIL: Record<EstadoMovil, [Tono, LucideIcon]> = { disponible: ['azul', Motorbike], ocupado: ['naranja', Motorbike], sin_senal: ['ambar', Clock], desconectado: ['gris', WifiOff] }
 /** Mismos colores que en el mapa: con servicios es naranja aunque aún tenga cupo. */
 export function EstadoDeMovil({ de, activos }: { de: EstadoMovil; activos: number }) {
@@ -82,11 +87,11 @@ export function EstadoDeMovil({ de, activos }: { de: EstadoMovil; activos: numbe
 }
 export function Nota({ tono = 'azul', icono, children }: { tono?: Tono; icono?: LucideIcon; children: ReactNode }) {
   const Icono = icono ?? (tono === 'rojo' || tono === 'ambar' ? CircleAlert : Info)
-  return <div className={`flex gap-2.5 rounded-md px-3 py-2.5 text-sm ${TONOS[tono]}`}><Icono size={18} strokeWidth={1.9} className="mt-px shrink-0" aria-hidden /><div className="min-w-0">{children}</div></div>
+  return <div className={`flex gap-2.5 rounded-lg px-3 py-2.5 text-sm ${TONOS[tono]}`}><Icono size={18} strokeWidth={1.9} className="mt-px shrink-0" aria-hidden /><div className="min-w-0">{children}</div></div>
 }
 
 // ------------------------------------------------------------- Formularios
-export const CONTROL = 'min-h-11 w-full rounded-md border border-control bg-white px-3 text-base transition-[border-color,box-shadow] hover:border-suave focus:border-vivo focus:shadow-[0_0_0_3px_rgb(37_99_235/0.16)] focus:outline-none disabled:border-borde disabled:bg-fondo aria-invalid:border-rojo lg:min-h-10 lg:text-sm'
+export const CONTROL = 'min-h-11 w-full rounded-[14px] border border-control bg-white px-3 text-base transition-[border-color,box-shadow] hover:border-suave focus:border-vivo focus:shadow-[0_0_0_3px_rgb(37_99_235/0.16)] focus:outline-none disabled:border-borde disabled:bg-fondo aria-invalid:border-rojo lg:min-h-10 lg:text-sm'
 interface Comun { etiqueta: string; ayuda?: ReactNode; error?: string }
 export function Campo({ etiqueta, ayuda, error, children }: Comun & { children: (id: string, a: { 'aria-describedby'?: string; 'aria-invalid'?: true }) => ReactNode }) {
   const id = useId()
@@ -151,7 +156,7 @@ export function Opciones<T extends string>({ etiqueta, valor, alCambiar, opcione
       <legend className="mb-1.5 text-sm font-medium">{etiqueta}</legend>
       <div className={`gap-2 ${fila ? 'flex *:flex-1 *:gap-1! *:px-1!' : columnas ? `grid ${opciones.length === 4 ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]'}` : 'grid'}`}>
         {opciones.map(({ v, t, detalle, icono: Icono }) => (
-          <label key={v} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-vivo ${columnas ? 'justify-center px-1.5! text-center' : ''} ${v === valor ? 'border-azul bg-azul-claro text-azul' : 'border-borde bg-white hover:border-control'}`}>
+          <label key={v} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] border px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-vivo ${columnas ? 'justify-center px-1.5! text-center' : ''} ${v === valor ? 'border-azul bg-azul-claro text-azul' : 'border-borde bg-white hover:border-control'}`}>
             <input type="radio" name={nombre} checked={v === valor} onChange={() => alCambiar(v)} className="sr-only" />
             {Icono && <Icono size={18} strokeWidth={1.9} className="shrink-0" aria-hidden />}
             <span className="min-w-0"><span className="block text-sm font-semibold">{t}</span>{detalle && <span className="block truncate text-sm text-suave">{detalle}</span>}</span>
@@ -181,10 +186,10 @@ export function Interruptor({ etiqueta, activo, alCambiar }: { etiqueta: string;
 }
 export function Segmentos<T extends string>({ etiqueta, valor, alCambiar, opciones }: { etiqueta: string; valor: T; alCambiar: (v: T) => void; opciones: { v: T; t: string; n?: number }[] }) {
   return (
-    <div role="group" aria-label={etiqueta} className="flex rounded-md bg-[#eaeef4] p-1">
+    <div role="group" aria-label={etiqueta} className="flex rounded-full bg-[#e8eef8] p-1">
       {opciones.map(({ v, t, n }) => (
         <button key={v} type="button" aria-pressed={v === valor} onClick={() => alCambiar(v)}
-          className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-sm transition-[background-color,box-shadow] duration-200 lg:min-h-8 ${v === valor ? 'bg-white font-semibold text-tinta shadow-sm' : 'font-medium text-[#505c70] hover:text-tinta'}`}>
+          className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-1.5 text-sm transition-[background-color,box-shadow] duration-200 lg:min-h-8 ${v === valor ? 'bg-white font-semibold text-azul shadow-sm' : 'font-medium text-[#505c70] hover:text-tinta'}`}>
           {t}{n !== undefined && <span className={`text-xs tabular-nums ${v === valor ? 'text-azul' : ''}`}>{n}</span>}
         </button>
       ))}
@@ -219,6 +224,7 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
   const enPanel = useContext(Incrustado)
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  // El evento close puede llegar después de que React haya vuelto a abrir el mismo diálogo.
   const montado = useRef(false)
   useEffect(() => {
     if (enPanel) return
@@ -235,7 +241,7 @@ export function Dialogo({ titulo, alCerrar, children }: { titulo: string; alCerr
       </section>
     )
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); alCerrar() }} onClose={() => { if (montado.current) alCerrar() }}
+    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); alCerrar() }} onClose={() => { if (montado.current && !ref.current?.open) alCerrar() }}
       className="m-0 h-dvh max-h-none w-full max-w-none animate-avanza flex-col overflow-hidden bg-fondo pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] open:flex lg:m-auto lg:h-fit lg:max-h-[92dvh] lg:w-[34rem] lg:animate-modal lg:rounded-lg lg:bg-white lg:shadow-hoja">
       {escritorio ? (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-borde py-2 pl-5 pr-3">

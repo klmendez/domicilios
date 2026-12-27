@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, Link2, Link2Off, Phone, ShieldCheck, Star, X
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ESTADOS_CERRADOS, asignacionVigente, cotizacionActual, estadoMovil, nombreEmprendimiento, nombreMovil, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
+  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
 } from '../dominio/consultas'
 import type { Domicilio } from '../dominio/tipos'
 import { conServidor, leerPrueba } from '../datos/servidor'
@@ -11,10 +11,10 @@ import { useCuenta } from '../datos/sesion'
 import { marcaPunto, useRutasServicios } from '../mapa/servicios'
 import { marcaMovil, type Marca } from '../mapa/tipos'
 import { DialogoAccion, accionPendiente, type Accion } from './acciones'
-import { Boton, BotonIcono, Datos, Estado, EstadoDeMovil, Insignia, Nota, Opciones, Telefono, Texto, claseBoton } from './base'
-import { MEDIOS, MOTIVOS, PAGADORES, RECEPTORES, fechaHora, hace, pesos } from './formato'
-import { ICONO } from './iconos'
-import { Paginas } from './pantalla'
+import { Boton, BotonIcono, Datos, Estado, EstadoDeMovil, EstadoSolicitud, Insignia, Nota, Opciones, TONO_ESTADO, Telefono, Texto, claseBoton } from './base'
+import { ESTADOS, MEDIOS, MOTIVOS, RECEPTORES, SERVICIOS, fechaHora, hace, pagador, pesos } from './formato'
+import { ICONO, ICONO_ESTADO } from './iconos'
+import { Fila, Paginas } from './pantalla'
 import { Progreso, Trayecto } from './Trayecto'
 
 const CONCEPTOS = { producto: 'Producto', domicilio: 'Domicilio', devolucion: 'Devolución', cancelacion: 'Cancelación', comision: 'Comisión', mensualidad: 'Mensualidad' }
@@ -24,7 +24,7 @@ export function useMapaServicio(d: Domicilio | undefined, alternativas = true) {
   const { db, ahora } = useCuenta()
   const a = d && asignacionVigente(db, d.id)
   const movil = a && db.moviles.find((m) => m.id === a.movilId)
-  const { rutas, recorridos } = useRutasServicios(d && d.estado !== 'cancelado' ? [{ d, ubicacion: movil?.ubicacion }] : [], alternativas)
+  const { rutas, recorridos } = useRutasServicios(d && d.estado !== 'cancelado' ? [{ d, ubicacion: ubicacionVigente(movil?.ubicacion, ahora) ? movil?.ubicacion : undefined }] : [], alternativas)
   const m = movil && marcaMovil(db, movil, ahora)
   const marcas: Marca[] = d ? [marcaPunto('recogida', 'recogida', d.recogida), marcaPunto('entrega', 'entrega', d.entrega), ...(m ? [m] : [])] : []
   return { marcas, rutas, movil, recorrido: d && recorridos[d.id] }
@@ -38,8 +38,10 @@ export function useSecciones(d: Domicilio): SeccionFicha[] {
   const editable = usuario.rol !== 'central' || tienePermiso(usuario, 'despacho')
   const prueba = d.prueba ?? d.devolucion?.prueba
   const eventos = db.eventos.filter((x) => x.domicilioId === d.id)
+  const envio = delEnvio(db, d)
   const r: (SeccionFicha | false | undefined)[] = [
     { id: 'datos', texto: 'Datos', icono: ICONO.ubicacion, resumen: d.producto, elemento: <DatosDomicilio d={d} /> },
+    envio.length > 1 && { id: 'entregas', texto: 'Entregas', icono: ICONO.recorridos, resumen: `${envio.length} con la misma recogida`, elemento: <Entregas d={d} /> },
     { id: 'cobro', texto: 'Cobro', icono: ICONO.recaudos, resumen: `Por cobrar ${pesos(saldoDestinatario(db, d.id))}`, elemento: <Cobro d={d} saldo={saldoDestinatario(db, d.id)} /> },
     { id: 'historial', texto: 'Historial', icono: ICONO.auditoria, resumen: eventos.at(-1)?.titulo, elemento: <Historial d={d} /> },
     !!d.seguimiento && { id: 'enlace', texto: 'Enlace', icono: Link2, resumen: 'Para que el cliente siga su pedido', elemento: <Enlace d={d} cerrado={cerrado} editable={editable} /> },
@@ -50,25 +52,42 @@ export function useSecciones(d: Domicilio): SeccionFicha[] {
 }
 /** Lo que se puede hacer con el domicilio, según quién mira. La primera es la que se espera. */
 export function useAccionesDomicilio(d: Domicilio): { accion: Accion; texto: string; clase: 'principal' | 'otra' | 'peligro' }[] {
-  const { db, usuario } = useCuenta()
+  const { db, usuario, ahora } = useCuenta()
   const esCentral = usuario.rol === 'central'
   const despacho = tienePermiso(usuario, 'despacho'), caja = tienePermiso(usuario, 'caja')
   const cerrado = ESTADOS_CERRADOS.includes(d.estado)
-  const principal = !esCentral || despacho ? accionPendiente(d, esCentral ? 'central' : 'emprendimiento', db.ofertas.filter((o) => o.domicilioId === d.id).length) : null
+  const principal = !esCentral || despacho ? accionPendiente(d, esCentral ? 'central' : 'emprendimiento', db.ofertas.filter((o) => o.domicilioId === d.id).length, ahora) : null
   const puedeCancelar = ['solicitado', 'cotizado', 'aceptado', 'rechazado', ...(esCentral ? ['asignado'] : [])].includes(d.estado) && (!esCentral || despacho)
-  const puedeAbonar = !cerrado && d.valorProducto > 0 && (!esCentral || despacho || caja)
+  const puedeAbonar = !cerrado && !d.tipo && d.valorProducto > 0 && (!esCentral || despacho || caja)
   return [
     ...(principal ? [{ ...principal, clase: 'principal' as const }] : []),
-    ...(despacho && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
+    ...(despacho && principal?.accion !== 'cotizar' && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
     ...(despacho && ['asignado', 'recogido', 'devolucion_en_curso'].includes(d.estado) ? [{ accion: 'asignar' as const, texto: 'Reasignar', clase: 'otra' as const }] : []),
     ...(puedeAbonar || (d.estado === 'entregado' && caja && saldoDestinatario(db, d.id) > 0) ? [{ accion: 'pago' as const, texto: d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono', clase: 'otra' as const }] : []),
     ...(puedeCancelar ? [{ accion: 'cancelar' as const, texto: 'Cancelar', clase: 'peligro' as const }] : []),
   ]
 }
+export function OpcionCotizacion({ activa, cambiar, mixto }: { activa: boolean; cambiar: () => unknown; mixto: boolean }) {
+  return <div className="grid gap-2 rounded-2xl border border-borde bg-white p-3">
+    <Boton variante={activa ? 'accion' : 'primario'} aria-pressed={activa} className="min-w-0 whitespace-normal! py-2" onClick={cambiar}>
+      {activa ? 'Aceptación automática activada' : 'Aceptar cotización de forma automática'}
+    </Boton>
+    <p className="text-sm text-suave">Autorizas el primer precio que envíe la central para este pedido. Los móviles podrán postularse enseguida.{mixto && ' Si comparten el pago, cada parte paga la mitad y quien recibe cubre el peso sobrante.'}{activa && ' Toca de nuevo para desactivarla.'}</p>
+  </div>
+}
+
 /** Avisos del estado: problema, cancelación o diferencia de dinero. */
 export function NotaEstado({ d }: { d: Domicilio }) {
-  const { db } = useCuenta()
+  const { db, usuario, ahora, hacer } = useCuenta()
   const saldo = saldoDestinatario(db, d.id), novedad = d.novedades.at(-1)
+  if (usuario.rol === 'emprendimiento' && d.estado === 'solicitado') return <OpcionCotizacion activa={!!d.aceptarPrimeraCotizacion}
+    mixto={porDecidirJuntas(db, d).some((x) => x.quienPaga === 'mixto')} cambiar={() => hacer('preferenciaCotizacion', { domicilioId: d.id, activar: !d.aceptarPrimeraCotizacion })} />
+  if (usuario.rol === 'central' && d.estado === 'cotizado') {
+    const cotizacion = cotizacionActual(d)
+    if (cotizacion) return cotizacion.vence < ahora
+      ? <Nota tono="azul"><b>Cotización vencida.</b> Venció {hace(cotizacion.vence, ahora)}. Envía una nueva cotización.</Nota>
+      : <Nota tono="morado"><b>Esperando respuesta {esInvitado(db, d.emprendimientoId) ? 'del invitado' : 'del negocio'}.</b> Vence {fechaHora(cotizacion.vence)}.</Nota>
+  }
   if (d.estado === 'novedad' && novedad) return <Nota tono="rojo" icono={ICONO.novedades}><b className="font-semibold">{MOTIVOS[novedad.motivo]}.</b> {novedad.detalle}</Nota>
   if (d.estado === 'cancelado') return <Nota tono="gris">La solicitud se canceló. {db.eventos.filter((x) => x.domicilioId === d.id).at(-1)?.detalle}</Nota>
   if (d.estado === 'entregado') return saldo > 0
@@ -95,19 +114,20 @@ export function LineaMovil({ d }: { d: Domicilio }) {
 
 /** Panel de la mesa de operaciones y del detalle en computador. */
 export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domicilio; accionInicial?: Accion | null; alCerrar?: () => void; pagina?: boolean }) {
-  const { db, usuario } = useCuenta()
+  const { db, usuario, ahora } = useCuenta()
   const [accion, setAccion] = useState<Accion | null>(accionInicial)
   const secciones = useSecciones(d)
   const acciones = useAccionesDomicilio(d)
   const [ver, setVer] = useState('datos')
   const actual = secciones.find((s) => s.id === ver) ?? secciones[0]
+  const estado = usuario.rol === 'central' ? <EstadoSolicitud d={d} ahora={ahora} /> : <Estado de={d.estado} />
   if (accion && !pagina) return <DialogoAccion accion={accion} d={d} alCerrar={() => setAccion(null)} />
   return (
     <article className="flex h-full animate-vista flex-col px-5 *:shrink-0">
       <header className="flex items-start justify-between gap-3 pb-3 pt-4">
         <div className="min-w-0">
-          {pagina ? <Estado de={d.estado} /> : <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-bold tabular-nums tracking-tight">{d.codigo}<Estado de={d.estado} /></h2>}
-          <p className="mt-0.5 text-sm text-suave">{usuario.rol === 'central' && `${nombreEmprendimiento(db, d.emprendimientoId)} · `}{d.referencia && `Ref. ${d.referencia} · `}{fechaHora(d.creado)}</p>
+          {pagina ? estado : <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-bold tabular-nums tracking-tight">{d.codigo}{estado}</h2>}
+          <p className="mt-0.5 text-sm text-suave">{usuario.rol === 'central' && `${quienPide(db, d.emprendimientoId)} · `}{d.referencia && `Ref. ${d.referencia} · `}{fechaHora(d.creado)}</p>
         </div>
         {alCerrar && <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />}
       </header>
@@ -125,7 +145,17 @@ export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domici
   )
 }
 
+/** Las entregas que salieron de la misma recogida, cada una con su estado y su cobro. */
+function Entregas({ d }: { d: Domicilio }) {
+  const { db } = useCuenta()
+  return (
+    <Paginas items={delEnvio(db, d)} etiqueta="Entregas del envío" llave={(x) => x.id}>
+      {(x) => <Fila a={x.id === d.id ? undefined : `/domicilio/${x.id}`} elegida={x.id === d.id} icono={ICONO_ESTADO[x.estado]} tono={TONO_ESTADO[x.estado]} titulo={`${x.codigo} · ${x.destinatario.nombre}`} detalle={`${ESTADOS[x.estado]} · ${x.entrega.direccion}`} />}
+    </Paginas>
+  )
+}
 function DatosDomicilio({ d }: { d: Domicilio }) {
+  const { db, usuario } = useCuenta()
   const { recorrido } = useMapaServicio(d)
   return (
     <>
@@ -133,7 +163,7 @@ function DatosDomicilio({ d }: { d: Domicilio }) {
       <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
         {recorrido === 'cargando' ? 'Calculando el recorrido…' : !recorrido || recorrido === 'sin' ? 'Recorrido no disponible ahora' : `${recorrido.km.toLocaleString('es-CO', { maximumFractionDigits: 1 })} km por la vía, unos ${recorrido.minutos} min`}
       </p></div>
-      <Datos filas={[['Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Domicilio', `Lo paga: ${PAGADORES[d.quienPaga].toLowerCase()}`]]} />
+      <Datos filas={[...(d.tipo ? [['Servicio', SERVICIOS[d.tipo]] as [string, string]] : []), [d.tipo === 'vuelta' ? 'Encargo' : 'Producto', d.producto], ...(compraPorRegistrar(db, d) ? [['Máximo para la compra', pesos(d.valorProducto)] as [string, string]] : []), ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Domicilio', `Lo paga: ${pagador(db, d, usuario)}`]]} />
       <div className="superficie py-1.5!"><LineaMovil d={d} /></div>
     </>
   )
@@ -162,6 +192,7 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
   const cotizacion = cotizacionActual(d)
   const puedeRevisar = (tipo: string) => tienePermiso(usuario, 'caja') || (usuario.rol === 'emprendimiento' && tipo === 'abono')
   const fila = 'flex justify-between gap-4 py-2 text-sm'
+  const invitado = esInvitado(db, d.emprendimientoId)
   return (
     <section aria-label="Cobro" className="superficie">
       <p className="text-sm text-suave">Saldo por cobrar al destinatario</p>
@@ -169,13 +200,14 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
       <ul className="mt-1 divide-y divide-borde">
         {cargos.map((c) => (
           <li key={c.id} className={fila}>
-            <span>{CONCEPTOS[c.concepto]}<span className="text-suave"> · paga {c.deudor}</span></span>
+            <span>{CONCEPTOS[c.concepto]}<span className="text-suave"> · paga {c.deudor === 'emprendimiento' && invitado ? 'el invitado' : c.deudor}</span></span>
             <span className="text-right tabular-nums"><span className="font-semibold">{pesos(c.importe)}</span>{c.deudor === 'destinatario' && saldoCargo(db, c) !== c.importe && <span className="block text-suave">faltan {pesos(saldoCargo(db, c))}</span>}</span>
           </li>
         ))}
         {!cargos.some((c) => c.concepto === 'domicilio') && !ESTADOS_CERRADOS.includes(d.estado) && (
-          <li className={`${fila} text-suave`}><span>Domicilio · paga: {PAGADORES[d.quienPaga].toLowerCase()}</span><span>{cotizacion ? `${pesos(cotizacion.importe)} por aceptar` : 'por cotizar'}</span></li>
+          <li className={`${fila} text-suave`}><span>Domicilio · paga: {pagador(db, d, usuario)}</span><span>{cotizacion ? `${pesos(cotizacion.importe)} por aceptar` : 'por cotizar'}</span></li>
         )}
+        {compraPorRegistrar(db, d) && !ESTADOS_CERRADOS.includes(d.estado) && <li className={`${fila} text-suave`}><span>Compra · lo que cueste</span><span>hasta {pesos(d.valorProducto)}</span></li>}
         {pagos.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <span><span className={`font-semibold tabular-nums ${p.estado === 'verificado' ? 'text-verde-texto' : ''}`}>{p.estado === 'verificado' && '− '}{pesos(p.importe)}</span> · {MEDIOS[p.medio]} {p.referencia}<span className="block text-suave">Lo recibió: {RECEPTORES[p.receptor].toLowerCase()} · {fechaHora(p.fecha)}</span></span>

@@ -1,7 +1,7 @@
 import { CircleCheck, HandCoins, Scale, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { movimientosPendientes, nombreContraparte, nombreEmprendimiento, nombreMovil, saldoDestinatario } from '../../dominio/consultas'
+import { esInvitado, movimientosPendientes, nombreMovil, quienPide, saldoDestinatario } from '../../dominio/consultas'
 import type { Medio, TipoContraparte } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Dialogo, Dinero, Nota, Opciones, Texto, claseBoton } from '../../ui/base'
@@ -23,7 +23,7 @@ export function Caja() {
       { ruta: 'saldos', texto: 'Saldos y liquidación', icono: Wallet, detalle: 'Domiciliarios y negocios', elemento: <Saldos /> },
       { ruta: 'faltantes', texto: 'Faltantes', icono: Scale, detalle: 'Entregas cobradas incompletas', n: faltantes.length, elemento: (
         <Paginas items={faltantes} etiqueta="Faltantes" icono={Scale} vacio="Ninguna entrega tiene dinero pendiente." llave={(d) => d.id}>
-          {(d) => <Fila a={`/domicilio/${d.id}`} icono={ICONO.novedades} titulo={`${d.codigo} · ${nombreEmprendimiento(db, d.emprendimientoId)}`} detalle={db.asignaciones.filter((a) => a.domicilioId === d.id).map((a) => nombreMovil(db, a.movilId)).at(-1)} despues={<span className="font-semibold tabular-nums text-ambar-texto">{pesos(saldoDestinatario(db, d.id))}</span>} />}
+          {(d) => <Fila a={`/domicilio/${d.id}`} icono={ICONO.novedades} titulo={`${d.codigo} · ${quienPide(db, d.emprendimientoId)}`} detalle={db.asignaciones.filter((a) => a.domicilioId === d.id).map((a) => nombreMovil(db, a.movilId)).at(-1)} despues={<span className="font-semibold tabular-nums text-ambar-texto">{pesos(saldoDestinatario(db, d.id))}</span>} />}
         </Paginas>) },
       { ruta: 'liquidaciones', texto: 'Liquidaciones', icono: ICONO.liquidaciones, detalle: `${db.liquidaciones.length} emitidas`, elemento: <Liquidaciones conNombre lista={db.liquidaciones} /> },
     ]} />
@@ -66,12 +66,14 @@ function Saldos() {
   const [ver, setVer] = useState<'' | TipoContraparte>('')
   const cuentas: Cuenta[] = [...db.moviles.map((m): Cuenta => ({ tipo: 'movil', id: m.id })), ...db.emprendimientos.map((e): Cuenta => ({ tipo: 'emprendimiento', id: e.id }))]
     .filter((c) => db.usuarios.find((u) => u.id === c.id)?.estado !== 'pendiente' && (!ver || c.tipo === ver))
+    // Un invitado solo aparece mientras haya algo por cuadrar.
+    .filter((c) => c.tipo === 'movil' || !esInvitado(db, c.id) || movimientosPendientes(db, c.tipo, c.id).length > 0)
   const saldo = (c: Cuenta) => movimientosPendientes(db, c.tipo, c.id).reduce((s, m) => s + m.importe, 0)
   return (
     <>
       <Filtrar etiqueta="Tipo de cuenta" className="w-44" valor={ver} alCambiar={setVer} opciones={{ '': 'Todas las cuentas', movil: 'Domiciliarios', emprendimiento: 'Negocios' } as Record<string, string>} />
       <Paginas items={cuentas.sort((a, b) => Math.abs(saldo(b)) - Math.abs(saldo(a)))} clave={ver} etiqueta="Saldos" icono={Wallet} vacio="No hay cuentas." llave={(c) => c.id}>
-        {(c) => <Fila a={`/saldo/${c.tipo}/${c.id}`} antes={<Redondo icono={c.tipo === 'movil' ? ICONO.moviles : ICONO.emprendimientos} />} titulo={nombreContraparte(db, c.tipo, c.id)} detalle={saldo(c) === 0 ? 'Al día' : saldo(c) > 0 ? 'Debe a la central' : 'La central le debe'} despues={<span className="importe text-base">{pesos(Math.abs(saldo(c)))}</span>} />}
+        {(c) => <Fila a={`/saldo/${c.tipo}/${c.id}`} antes={<Redondo icono={c.tipo === 'movil' ? ICONO.moviles : ICONO.emprendimientos} />} titulo={c.tipo === 'movil' ? nombreMovil(db, c.id) : quienPide(db, c.id)} detalle={saldo(c) === 0 ? 'Al día' : saldo(c) > 0 ? 'Debe a la central' : 'La central le debe'} despues={<span className="importe text-base">{pesos(Math.abs(saldo(c)))}</span>} />}
       </Paginas>
     </>
   )
@@ -80,7 +82,7 @@ function useContraparte(): (Cuenta & { nombre: string }) | null {
   const { tipo, id = '' } = useParams()
   const { db } = useCuenta()
   if ((tipo !== 'movil' && tipo !== 'emprendimiento') || !db.usuarios.some((u) => u.id === id && u.rol === tipo)) return null
-  return { tipo, id, nombre: nombreContraparte(db, tipo, id) }
+  return { tipo, id, nombre: tipo === 'movil' ? nombreMovil(db, id) : quienPide(db, id) }
 }
 export function CuentaContraparte() {
   const { db } = useCuenta()

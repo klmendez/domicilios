@@ -1,5 +1,7 @@
 // Lo que ve quien recibe, con su enlace. Sin registro, sin menú y sin datos de otros pedidos.
 import { Check, CircleCheck, CircleHelp, KeyRound, Link2Off, ListChecks, Phone, Wallet } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { anunciar, detenerAvisos } from '../ui/sonido'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { ubicacionVigente, type VistaPublica } from '../dominio/consultas'
 import type { EstadoDomicilio } from '../dominio/tipos'
@@ -20,7 +22,7 @@ const TITULAR: Partial<Record<EstadoDomicilio, string>> = {
   aceptado: 'Buscamos quién lo lleve', cotizado: 'Estamos preparando tu pedido', solicitado: 'Estamos preparando tu pedido', asignado: 'Van a recoger tu pedido',
   recogido: 'Tu pedido va en camino', entregado: 'Pedido entregado', cancelado: 'Este pedido se canceló', novedad: 'Tu entrega tuvo un contratiempo',
 }
-const HITO: Record<string, string> = { Solicitado: 'El negocio pidió el domicilio', Asignado: 'Un domiciliario lo va a recoger', Recogido: 'Salió hacia tu dirección', Entregado: 'Lo entregamos', Cancelado: 'Se canceló' }
+const HITO: Record<string, string> = { Solicitado: 'Pidieron el domicilio', Asignado: 'Un domiciliario lo va a recoger', Recogido: 'Salió hacia tu dirección', Entregado: 'Lo entregamos', Cancelado: 'Se canceló' }
 
 export function Seguimiento() {
   const { token = '' } = useParams()
@@ -40,6 +42,14 @@ function Partes(p: P) {
   const { v, token } = p
   const { ahora } = useSesion()
   const escritorio = useEscritorio()
+  const anterior = useRef(v)
+  useEffect(() => detenerAvisos, [])
+  useEffect(() => {
+    if (anterior.current.codigo === v.codigo && anterior.current.estado !== v.estado) {
+      anunciar(`${v.codigo}. ${TITULAR[v.estado] ?? 'Tu pedido tuvo un cambio'}.`)
+    }
+    anterior.current = v
+  }, [v])
   const base = `/seguimiento/${token}`
   const vigente = ubicacionVigente(v.ubicacion ?? undefined, ahora)
   const marcas: MarcaMapa[] = [
@@ -57,7 +67,7 @@ function Partes(p: P) {
             {([['Producto', v.cobro.producto], ['Domicilio', v.cobro.domicilio], ['Ya pagaste', -v.cobro.pagado]] as [string, number][]).map(([t, x]) => <div key={t} className="flex min-h-13 items-center justify-between"><dt className="text-suave">{t}</dt><dd className="font-semibold tabular-nums">{pesos(x)}</dd></div>)}
             <div className="flex min-h-16 items-center justify-between"><dt className="font-bold">{v.saldo ? 'Pagas al recibir' : 'No debes nada'}</dt><dd className="importe text-[1.75rem]">{pesos(v.saldo)}</dd></div>
           </dl>
-          {v.cobro.domicilio === 0 && v.estado !== 'entregado' && <Nota>El valor del domicilio lo asume el negocio o aún no está definido.</Nota>}
+          {v.cobro.domicilio === 0 && v.estado !== 'entregado' && <Nota>El valor del domicilio lo paga quien lo envía o aún no está definido.</Nota>}
         </Pantalla>)} />
       <Route path="progreso" element={(
         <Pantalla titulo="Progreso" volver={base} ancho="medio">
@@ -92,7 +102,7 @@ function Estado({ v, conectado, base, vigente, mapa }: P & { base: string; vigen
       {!conectado && <Nota tono="ambar">Sin conexión. Ves los últimos datos recibidos.</Nota>}
       {v.ubicacion ? <p className={`flex items-center gap-2 text-sm font-medium ${vigente ? 'text-azul' : 'text-ambar-texto'}`}><ICONO.moviles size={18} strokeWidth={1.9} aria-hidden />{v.movil} · {vigente ? 'ubicación' : 'última ubicación'} {hace(v.ubicacion.capturada, ahora)}{v.ubicacion.simulada && ' (simulada)'}</p>
         : v.estado === 'recogido' && <Nota tono="ambar">El domiciliario aún no comparte su ubicación.</Nota>}
-      {['novedad', 'cancelado', 'devuelto', 'devolucion_en_curso'].includes(v.estado) && <Nota tono="ambar">El negocio te dará más información.</Nota>}
+      {['novedad', 'cancelado', 'devuelto', 'devolucion_en_curso'].includes(v.estado) && <Nota tono="ambar">{v.negocio} te dará más información.</Nota>}
       <Filas etiqueta="Tu pedido">
         <Fila a={`${base}/cobro`} icono={Wallet} titulo={v.saldo ? 'Pagas al recibir' : 'No debes nada'} despues={<span className="importe text-lg">{pesos(v.saldo)}</span>} />
         {v.codigoEntrega && <Fila a={`${base}/recibir`} icono={KeyRound} titulo="Código de entrega" despues={<span data-codigo className="importe text-lg tracking-[0.12em]!">{v.codigoEntrega}</span>} />}

@@ -17,11 +17,11 @@ function Directorio({ volver }: { volver?: string }) {
   const [q, setQ] = useState('')
   const [ver, setVer] = useState('')
   const lista = db.emprendimientos.map((e) => ({ e, u: db.usuarios.find((x) => x.id === e.id)! }))
-    .filter(({ e, u }) => `${e.nombre} ${u.nombre} ${u.telefono}`.toLowerCase().includes(q.trim().toLowerCase()) && (!ver || u.estado === ver))
+    .filter(({ e, u }) => `${e.nombre} ${u.nombre} ${u.telefono}`.toLowerCase().includes(q.trim().toLowerCase()) && (ver === 'invitados' ? u.invitado : !u.invitado && (!ver || u.estado === ver)))
     .sort((a, b) => Number(b.u.estado === 'pendiente') - Number(a.u.estado === 'pendiente') || a.e.nombre.localeCompare(b.e.nombre, 'es'))
   return (
     <Pantalla titulo="Emprendimientos" volver={volver}>
-      <div className="flex gap-2"><Buscar etiqueta="Buscar un negocio" valor={q} alCambiar={setQ} /><Filtrar etiqueta="Estado de la cuenta" className="w-32" valor={ver} alCambiar={setVer} opciones={{ '': 'Todos', pendiente: 'Pendientes', aprobada: 'Aprobados', suspendida: 'Suspendidos' }} /></div>
+      <div className="flex gap-2"><Buscar etiqueta="Buscar un negocio" valor={q} alCambiar={setQ} /><Filtrar etiqueta="Estado de la cuenta" className="w-32" valor={ver} alCambiar={setVer} opciones={{ '': 'Todos', pendiente: 'Pendientes', aprobada: 'Aprobados', suspendida: 'Suspendidos', invitados: 'Invitados' }} /></div>
       <Paginas items={lista} clave={q + ver} etiqueta="Emprendimientos" icono={ICONO.emprendimientos} vacio="Ningún negocio coincide." llave={(x) => x.e.id}>
         {({ e, u }) => <div data-negocio={e.nombre} className="grid"><Fila a={`/emprendimientos/${e.id}`} antes={<Avatar nombre={e.nombre} />} titulo={e.nombre} detalle={e.punto.direccion} despues={<InsigniaCuenta u={u} />} /></div>}
       </Paginas>
@@ -44,9 +44,9 @@ function Perfil() {
   const editable = u.estado === 'aprobada' && tienePermiso(usuario, 'configuracion')
   return (
     <Pantalla titulo={e.nombre} volver="/emprendimientos" acciones={<InsigniaCuenta u={u} />} pie={tienePermiso(usuario, 'cuentas') && <Acciones><BotonesCuenta u={u} /></Acciones>}>
-      <Datos filas={[['Responsable', u.nombre], ['Teléfono', <Telefono n={u.telefono} />], ['Correo', u.correo], ['Dirección', e.punto.direccion], ['Pedidos', String(db.domicilios.filter((d) => d.emprendimientoId === e.id).length)]]} />
+      <Datos filas={[...(u.invitado ? [['Tipo', 'Invitado, sin cuenta'] as [string, string]] : [['Responsable', u.nombre] as [string, string]]), ['Teléfono', <Telefono n={u.telefono} />], ...(u.invitado ? [] : [['Correo', u.correo] as [string, string]]), ['Dirección', e.punto.direccion], ['Pedidos', String(db.domicilios.filter((d) => d.emprendimientoId === e.id).length)]]} />
       <Filas etiqueta="Más del negocio">
-        <Fila alTocar={editable ? () => setEditando(true) : undefined} etiqueta={editable ? 'Editar acuerdo' : undefined} icono={ICONO.liquidaciones} titulo="Comisión y mensualidad" detalle={acuerdo} />
+        {!u.invitado && <Fila alTocar={editable ? () => setEditando(true) : undefined} etiqueta={editable ? 'Editar acuerdo' : undefined} icono={ICONO.liquidaciones} titulo="Comisión y mensualidad" detalle={acuerdo} />}
         {a?.activo && !!a.mensualidad && tienePermiso(usuario, 'caja') && <Fila alTocar={cobrada ? undefined : () => void hacer('cobrarMensualidad', { emprendimientoId: e.id, periodo }, 'Mensualidad cobrada.')} icono={ICONO.reportes} titulo={cobrada ? `Mensualidad ${periodo} cobrada` : `Cobrar mensualidad ${periodo}`} />}
         {tienePermiso(usuario, 'caja') && <Fila a={`/saldo/emprendimiento/${e.id}`} icono={ICONO.recaudos} titulo="Cuenta" detalle={saldo ? (saldo > 0 ? 'Debe a la central' : 'La central le debe') : 'Al día'} despues={<span className="font-semibold tabular-nums">{pesos(Math.abs(saldo))}</span>} />}
       </Filas>

@@ -92,12 +92,24 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 
 ### A cuánto está el domiciliario
 
-Cuando el cliente acepta la cotización, a cada móvil disponible y con cupo le sube una tarjeta con sonido y vibración (`paginas/movil/Solicitud.tsx`). Se ofrece o la deja pasar; la central escoge. El aviso solo funciona con la aplicación abierta.
+Cuando el cliente acepta la cotización, a cada móvil disponible y con cupo le sube una tarjeta (`paginas/movil/Solicitud.tsx`). Abre la ruta y se ofrece, o la deja pasar; la central escoge. El aviso solo funciona con la aplicación abierta.
 
 Antes de asignarse, el móvil ve el negocio con su dirección. De la entrega ve solo el sector: el centro de una cuadrícula de unos 550 m. La dirección y el teléfono del cliente llegan con la asignación.
 
 Con varios domicilios, `dominio/recorrido.ts` busca el orden más corto en línea recta, siempre recogiendo antes de entregar. Las paradas a menos de 60 m salen juntas y cada pedido tiene su color. El domiciliario puede escoger cuál atender primero.
  La distancia sale de su última ubicación, redondeada a 100 m. La vía y los minutos son un cálculo propio (`cercania` en `consultas.ts`): supone 25 km/h y no conoce el tráfico. Así la ubicación real no se envía a un servicio de rutas.
+
+### Varias entregas en un envío
+
+Una recogida, un domiciliario y hasta 5 entregas. Cada entrega es un domicilio propio, con su destinatario, su cobro y su seguimiento; las une `envioId`. La central pone un valor por entrega y la recogida no se cobra. Se cotizan, se responden, se asignan y se recogen juntas, y ocupan un solo cupo del domiciliario. Después cada una se entrega o se reporta por separado.
+
+### Invitados
+
+Quien no tiene cuenta entra con nombre, teléfono y dirección (`paginas/Invitado.tsx`). Es un emprendimiento con `invitado: true` y una clave que solo guarda ese navegador: si borra los datos o cierra la sesión, no puede volver a entrar. Puede enviar algo, encargar una compra o pedir una vuelta, y escoge quién paga. Como no tiene cuenta corriente, lo que le toque pagar se le cobra al recoger. En una compra, el domiciliario adelanta el dinero hasta el máximo autorizado y lo recupera al entregar.
+
+### Aceptar la cotización de forma automática
+
+Quien pide puede autorizar el primer precio que mande la central (`aceptarPrimeraCotizacion`): el pedido pasa de una vez a los domiciliarios. Una segunda cotización sí hay que responderla. En un pago compartido, cada parte paga la mitad.
 
 Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
 
@@ -114,6 +126,8 @@ La especificación deja estos puntos abiertos. La demo eligió una opción para 
 | Devolución | Reemplaza la tarifa original por un cobro único al emprendimiento, que fija despacho |
 | Cancelación | Gratis antes de asignar; después solo la central, con cobro opcional |
 | Diferencias al liquidar | Quedan como saldo pendiente, con explicación |
+| Varias entregas | Máximo 5 por envío; ocupan un solo cupo del domiciliario |
+| Invitados | Máximo 3 pedidos abiertos; pagan al recoger |
 | Comisión y mensualidad | Apagadas hasta configurar un acuerdo |
 | Pago al móvil por servicio | No se calcula: falta definir la regla |
 

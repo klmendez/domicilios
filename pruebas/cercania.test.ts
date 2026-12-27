@@ -26,7 +26,8 @@ describe('a cuánto queda un servicio disponible', () => {
   it('muestra el negocio y solo el sector de la entrega antes de asignar', () => {
     e.aceptado(); estar(PUNTOS.bolivar)
     const [s] = serviciosOfertables(e.db, movil())
-    expect(Object.keys(s).sort()).toEqual(['aRecogidaKm', 'codigo', 'destino', 'distanciaKm', 'id', 'negocio', 'ofertado', 'recogida', 'tarifa', 'zona'])
+    expect(Object.keys(s).sort()).toEqual(['aRecogidaKm', 'codigo', 'destino', 'destinos', 'distanciaKm', 'id', 'negocio', 'ofertado', 'recogida', 'tarifa', 'zona'])
+    expect(s.destinos).toEqual([s.destino])
     expect(Object.keys(s.destino).sort()).toEqual(['lat', 'lng', 'zona'])
     expect(JSON.stringify(s)).not.toMatch(/Carrera 6 # 13N-08|Ana|0000000/)
     expect(s.aRecogidaKm! * 10).toBeCloseTo(Math.round(s.aRecogidaKm! * 10), 9)

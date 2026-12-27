@@ -20,6 +20,8 @@ export interface Marca {
   rumbo?: number
   numero?: number
   siguiente?: boolean
+  tarea?: 'recogida' | 'entrega' | 'devolucion'
+  completada?: boolean
   /** Un color por cada pedido que se atiende en la parada. */
   colores?: string[]
   capturada?: number
@@ -49,6 +51,8 @@ export interface PropsMapa {
   creditosArriba?: boolean
   /** Mapa pequeño, sin botones encima. */
   sinControles?: boolean
+  navegacion?: boolean
+  alUbicar?: () => void
   /** Fija el estilo y oculta el selector de día y noche. */
   tema?: 'dia' | 'noche'
   etiqueta: string

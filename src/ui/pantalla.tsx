@@ -5,6 +5,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEven
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { BotonIcono, TONOS, Vacio, useEscritorio, type Tono } from './base'
 import { Avatar, Cabecera, Marco } from './cabecera'
+import { AccesoCircular } from './inicio'
 
 /** Regresa a donde se venía; si se entró directo, a la pantalla superior. */
 export function useVolver(arriba: string) {
@@ -34,7 +35,7 @@ export function Pantalla({ titulo, detalle, volver, alVolver, acciones, pestanas
   /** Pantalla superior: muestra la flecha. */
   volver?: string; alVolver?: () => void
   acciones?: ReactNode; pestanas?: ReactNode
-  /** Pregunta de un paso: ocupa el lugar del nombre, para no repetir títulos. */
+  /** Pregunta de un paso, visible en el cuerpo de la pantalla. */
   encabezado?: string; progreso?: { paso: number; de: number }
   pie?: ReactNode; alEnviar?: () => unknown; ancho?: keyof typeof ANCHO
   /** Panel de apoyo, solo en computador. */
@@ -48,14 +49,14 @@ export function Pantalla({ titulo, detalle, volver, alVolver, acciones, pestanas
   // Al cambiar de pantalla el foco pasa a la nueva, para el teclado y los lectores.
   useEffect(() => { if (document.activeElement === document.body) caja.current?.focus({ preventScroll: true }) }, [clave])
   return (
-    <div className="flex h-full justify-center overflow-hidden lg:gap-10 lg:px-8 lg:py-5">
-      <Cabecera titulo={encabezado ?? titulo} alVolver={volver || alVolver ? (alVolver ?? regresar) : undefined} />
+    <div className="pantalla-app flex h-full justify-center overflow-hidden lg:gap-10 lg:px-8 lg:py-5">
+      <Cabecera titulo={titulo} alVolver={volver || alVolver ? (alVolver ?? regresar) : undefined} />
       <Caja key={clave} ref={caja as never} tabIndex={-1} {...(alEnviar && { onSubmit: (e: FormEvent) => { e.preventDefault(); void alEnviar() } })}
         className={`flex h-full w-full min-w-0 flex-col outline-none ${clase} ${ANCHO[ancho]} ${ancho === 'forma' || lateral ? '' : 'lg:mr-auto'}`}>
         <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 empty:hidden lg:px-0 lg:pt-0">
           {progreso && (
             <div className="grid gap-1.5">
-              <p className="flex justify-between gap-3 text-sm text-suave"><span className="truncate">{encabezado && titulo}</span><span className="shrink-0 font-medium tabular-nums">Paso {progreso.paso} de {progreso.de}</span></p>
+              <p className="text-sm font-medium tabular-nums text-suave">Paso {progreso.paso} de {progreso.de}</p>
               <div role="progressbar" aria-label="Avance" aria-valuemin={1} aria-valuemax={progreso.de} aria-valuenow={progreso.paso} className="h-1 overflow-hidden rounded-full bg-borde"><span className="block h-full rounded-full bg-azul transition-[width] duration-250" style={{ width: `${(progreso.paso / progreso.de) * 100}%` }} /></div>
             </div>
           )}
@@ -66,7 +67,7 @@ export function Pantalla({ titulo, detalle, volver, alVolver, acciones, pestanas
             </div>
           )}
         </div>
-        <div data-cuerpo className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3 pt-3 lg:-mx-1 lg:px-1"><div className="flex h-full flex-col gap-3 *:shrink-0">{children}</div></div>
+        <div data-cuerpo className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3 pt-3 lg:-mx-1 lg:px-1"><div className="flex h-full flex-col gap-3 *:shrink-0">{encabezado && <h2 className="py-2 text-[1.625rem] font-bold leading-tight tracking-[-0.035em] text-noche lg:text-2xl">{encabezado}</h2>}{children}</div></div>
         {pie && <footer className="shrink-0 border-t border-borde bg-white px-4 py-3 lg:bg-transparent lg:px-0">{pie}</footer>}
       </Caja>
       {lateral && escritorio && <aside className="w-80 shrink-0">{lateral}</aside>}
@@ -149,8 +150,8 @@ export function Caben<T>({ items, alto = 3.75, maximo = 3, llave, etiqueta, chil
 }
 
 export { Avatar }
-/** Los conceptos van en una ficha cuadrada; las personas, en un círculo (`Avatar`). */
-export const Redondo = ({ icono: Icono, className = 'bg-azul-claro text-azul' }: { icono: LucideIcon; className?: string }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-[11px] ${className}`}><Icono size={20} strokeWidth={1.8} /></span>
+/** Los conceptos y las personas comparten el tratamiento circular. */
+export const Redondo = ({ icono: Icono, className = 'bg-azul-claro text-azul' }: { icono: LucideIcon; className?: string }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${className}`}><Icono size={20} strokeWidth={1.8} /></span>
 
 interface PropsFila { a?: string; estado?: unknown; alTocar?: () => void; icono?: LucideIcon; tono?: Tono; antes?: ReactNode; titulo: ReactNode; detalle?: ReactNode; despues?: ReactNode; etiqueta?: string; elegida?: boolean; externo?: boolean }
 /** Fila que se toca entera. Los botones propios van fuera, junto a ella. */
@@ -160,7 +161,7 @@ export function Fila({ a, estado, alTocar, icono, tono = 'azul', antes, titulo, 
     <>
       {antes ?? (icono && <Redondo icono={icono} className={`size-9! ${TONOS[tono]}`} />)}
       <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{titulo}</span>{detalle && <span className="mt-0.5 block truncate text-sm text-suave">{detalle}</span>}</span>
-      {despues}{activa && <ChevronRight size={20} strokeWidth={1.8} aria-hidden className={`shrink-0 text-suave ${despues ? 'max-[379px]:hidden' : ''}`} />}
+      {despues}{activa && <ChevronRight size={20} strokeWidth={1.8} aria-hidden className="hidden shrink-0 text-suave lg:block" />}
     </>
   )
   const clase = `flex min-h-14 w-full min-w-0 items-center gap-3 text-left transition-colors duration-120 focus-visible:-outline-offset-2 ${elegida ? 'bg-azul-claro' : activa ? 'hover:bg-azul-claro/60 active:bg-azul-claro' : ''}`
@@ -216,7 +217,7 @@ export function Secciones({ titulo, base, partes, resumen, volver, acciones }: {
       <Route index element={escritorio ? <Navigate to={`${base}/${partes[0].ruta}`} replace /> : (
         <Pantalla titulo={titulo} volver={volver} acciones={acciones}>
           {resumen}
-          <Filas etiqueta={titulo}>{partes.map((p) => <Fila key={p.ruta} a={`${base}/${p.ruta}`} antes={<Redondo icono={p.icono} />} titulo={p.texto} detalle={p.detalle} despues={!!p.n && <Numero n={p.n} />} />)}</Filas>
+          <nav aria-label={titulo} className={`grid grow content-center gap-x-3 gap-y-5 py-4 ${partes.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>{partes.map((p) => <AccesoCircular key={p.ruta} a={`${base}/${p.ruta}`} icono={p.icono} titulo={p.texto} detalle={p.detalle} numero={p.n || undefined} aviso={!!p.n} />)}</nav>
         </Pantalla>
       )} />
       {partes.map((p) => <Route key={p.ruta} path={p.ruta} element={<Pantalla titulo={escritorio ? titulo : p.texto} volver={escritorio ? volver : base} pestanas={escritorio && pestanas} pie={p.pie} acciones={escritorio && acciones} ancho={p.ancho}>{p.elemento}</Pantalla>} />)}

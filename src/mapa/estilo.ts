@@ -9,9 +9,9 @@ const TESELAS = import.meta.env.VITE_MAPA_TESELAS ?? 'https://tiles.openfreemap.
 const LETRAS = import.meta.env.VITE_MAPA_LETRAS ?? 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 
 const DIA = {
-  fondo: '#f4f6f9', urbano: '#f0f3f7', verde: '#dcefdc', agua: '#cfe2f5', rio: '#b9d5f0', edificio: '#e8ecf2',
-  calle: '#ffffff', borde: '#dde3eb', principal: '#ffffff', bordePrincipal: '#c3cedd', sendero: '#e3e7ee', pista: '#e4e9f0',
-  texto: '#7a869a', barrio: '#51607a', ciudad: '#24344f', halo: '#f7f9fc', textoAgua: '#6a97c4',
+  fondo: '#e4eae6', urbano: '#d8e1dc', verde: '#bbd9bf', agua: '#b5d4ed', rio: '#8ebcde', edificio: '#cdd8d2',
+  calle: '#ffffff', borde: '#bbc9c2', principal: '#ffffff', bordePrincipal: '#a5b7b1', sendero: '#bfcac5', pista: '#c6d3ce',
+  texto: '#4e5e64', barrio: '#374f59', ciudad: '#24344f', halo: '#ffffff', textoAgua: '#427ea9',
 }
 const NOCHE: typeof DIA = {
   fondo: '#0d1b38', urbano: '#0f1f40', verde: '#12313a', agua: '#0a2a55', rio: '#13407a', edificio: '#132547',
@@ -93,9 +93,9 @@ export function crearEstilo(noche: boolean, rutas: GeoJSON.FeatureCollection, ci
       { id: 'circulos-fondo', type: 'fill', source: 'circulos', paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.07 } },
       { id: 'circulos-borde', type: 'line', source: 'circulos', paint: { 'line-color': '#2563eb', 'line-width': 1.2, 'line-opacity': 0.55 } },
       ...linea('ruta-alternativa', 'alternativa', { 'line-color': noche ? '#6b7da0' : '#a4afc0', 'line-width': ancho(11, 3, 15, 5) }),
-      ...linea('ruta-pendiente', 'pendiente', { 'line-color': azul, 'line-width': ancho(11, 2.5, 15, 4), 'line-dasharray': [0.2, 2] }),
+      ...linea('ruta-pendiente', 'pendiente', { 'line-color': azul, 'line-width': ancho(11, 3.5, 15, 6), 'line-opacity': 0.78 }),
       ...linea('ruta-recorrida', 'recorrida', { 'line-color': noche ? '#34588f' : '#a9c3ec', 'line-width': ancho(11, 3.5, 15, 6) }),
-      ...linea('ruta-activa', 'activa', { 'line-color': azul, 'line-width': ancho(11, 4, 15, 6.5) }),
+      ...linea('ruta-activa', 'activa', { 'line-color': azul, 'line-width': ancho(11, 5, 15, 8) }),
       { id: 'nombre-rio', type: 'symbol', source: 'base', 'source-layer': 'waterway', minzoom: 13, filter: clase('river'), layout: { 'symbol-placement': 'line', 'text-field': NOMBRE, 'text-font': ['Noto Sans Italic'], 'text-size': 11, 'symbol-spacing': 500 }, paint: texto(c.textoAgua) },
       // Antes que los nombres de las calles: si no caben los dos, gana la calle.
       {

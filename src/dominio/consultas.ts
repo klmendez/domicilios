@@ -25,7 +25,42 @@ export const tienePermiso = (u: Usuario, p: Permiso) =>
 export const asignacionVigente = (db: Db, domicilioId: string): Asignacion | undefined =>
   db.asignaciones.find((a) => a.domicilioId === domicilioId && !a.cerrada)
 
+/** Entregas que salieron de una misma recogida, en el orden en que se pidieron. */
+export const delEnvio = (db: Db, d: Domicilio): Domicilio[] => (d.envioId ? db.domicilios.filter((x) => x.envioId === d.envioId) : [d])
+const SIN_ASIGNAR: EstadoDomicilio[] = ['solicitado', 'cotizado', 'rechazado', 'aceptado']
+/** Hasta que se asigna, el envío se cotiza y se responde entero. */
+export const porDecidirJuntas = (db: Db, d: Domicilio) => (SIN_ASIGNAR.includes(d.estado) ? delEnvio(db, d).filter((x) => SIN_ASIGNAR.includes(x.estado)) : [d])
+/** Un envío sin asignar ocupa un solo renglón, no uno por entrega. */
+export function agrupar(lista: Domicilio[]): Domicilio[] {
+  const primera = new Map<string, Domicilio>()
+  for (const d of lista) if (d.envioId && SIN_ASIGNAR.includes(d.estado)) { const p = primera.get(d.envioId); if (!p || numero(d) < numero(p)) primera.set(d.envioId, d) }
+  return lista.filter((d) => !d.envioId || !SIN_ASIGNAR.includes(d.estado) || primera.get(d.envioId) === d)
+}
+const numero = (d: Domicilio) => Number(d.codigo.replace(/\D/g, ''))
+export const MAXIMO_ENTREGAS = 5
+export const MAXIMO_INVITADO = 3
+export const esInvitado = (db: Db, id: string) => !!db.usuarios.find((u) => u.id === id)?.invitado
+
 export const cotizacionActual = (d: Domicilio): Cotizacion | undefined => d.cotizaciones[d.cotizaciones.length - 1]
+
+export type CategoriaSolicitud = 'por-cotizar' | 'por-asignar' | 'esperando-respuesta' | 'novedades'
+
+/** Las cotizaciones vencidas requieren una nueva intervención de despacho. */
+export function categoriaSolicitud(d: Domicilio, ahora: number): CategoriaSolicitud | null {
+  if (d.estado === 'solicitado' || d.estado === 'rechazado') return 'por-cotizar'
+  if (d.estado === 'cotizado') {
+    const cotizacion = cotizacionActual(d)
+    return cotizacion && cotizacion.vence >= ahora ? 'esperando-respuesta' : 'por-cotizar'
+  }
+  if (d.estado === 'aceptado') return 'por-asignar'
+  if (d.estado === 'novedad') return 'novedades'
+  return null
+}
+
+export const solicitudPorAtender = (d: Domicilio, ahora: number) => {
+  const categoria = categoriaSolicitud(d, ahora)
+  return categoria !== null && categoria !== 'esperando-respuesta'
+}
 
 /** Importe aceptado; si aún no hay aceptación, el último cotizado. */
 export const tarifa = (d: Domicilio): number | null => cotizacionActual(d)?.importe ?? null
@@ -35,6 +70,9 @@ export const serviciosActivos = (db: Db, movilId: string): Domicilio[] =>
     .filter((a) => a.movilId === movilId && !a.cerrada)
     .map((a) => db.domicilios.find((d) => d.id === a.domicilioId)!)
 
+/** Un envío con varias entregas ocupa un solo cupo. */
+export const cuposUsados = (db: Db, movilId: string) => new Set(serviciosActivos(db, movilId).map((d) => d.envioId ?? d.id)).size
+
 /** Motivo por el que el móvil no puede recibir servicios, o null si puede. */
 export function impedimentoMovil(db: Db, movil: Movil, ahora: number): string | null {
   const u = db.usuarios.find((x) => x.id === movil.id)
@@ -43,7 +81,7 @@ export function impedimentoMovil(db: Db, movil: Movil, ahora: number): string | 
   if (vencido) return `${vencido.tipo === 'soat' ? 'SOAT vencido' : 'Licencia vencida'}`
   if (movil.documentos.some((d) => d.estado !== 'aprobado')) return 'Documentos sin aprobar'
   if (!movil.disponible) return 'No está disponible'
-  if (serviciosActivos(db, movil.id).length >= db.configuracion.limitePorMovil) return 'Alcanzó el límite de servicios'
+  if (cuposUsados(db, movil.id) >= db.configuracion.limitePorMovil) return 'Alcanzó el límite de servicios'
   return null
 }
 
@@ -52,7 +90,7 @@ export const ubicacionVigente = (u: Ubicacion | undefined, ahora: number) =>
   !!u && ahora - u.capturada <= UBICACION_VIGENTE_MS
 
 export function estadoMovil(db: Db, movil: Movil, ahora: number): EstadoMovil {
-  const activos = serviciosActivos(db, movil.id).length
+  const activos = cuposUsados(db, movil.id)
   if (!movil.disponible && activos === 0) return 'desconectado'
   if (!ubicacionVigente(movil.ubicacion, ahora)) return 'sin_senal'
   return !movil.disponible || activos >= db.configuracion.limitePorMovil ? 'ocupado' : 'disponible'
@@ -96,6 +134,15 @@ export const cargosDestinatario = (db: Db, domicilioId: string): Cargo[] =>
 export const saldoDestinatario = (db: Db, domicilioId: string): number =>
   cargosDestinatario(db, domicilioId).reduce((s, c) => s + saldoCargo(db, c), 0)
 
+/** Lo que un invitado paga al domiciliario cuando recoge. Un negocio no paga ahí: se le suma a su cuenta. */
+export const cobroAlRecoger = (db: Db, d: Domicilio): number =>
+  !esInvitado(db, d.emprendimientoId) ? 0 : Math.max(0,
+    db.cargos.filter((c) => c.domicilioId === d.id && c.concepto === 'domicilio' && c.deudor === 'emprendimiento' && !c.anulado).reduce((s, c) => s + c.importe, 0) -
+    db.pagos.filter((p) => p.domicilioId === d.id && p.tipo === 'recogida' && p.estado !== 'rechazado').reduce((s, p) => s + p.importe, 0))
+/** La compra se registra una sola vez, aunque el servicio cambie de móvil. */
+export const compraPorRegistrar = (db: Db, d: Domicilio): boolean =>
+  d.tipo === 'compra' && !db.cargos.some((c) => c.domicilioId === d.id && c.concepto === 'producto' && !c.anulado)
+
 export const movimientosPendientes = (
   db: Db, contraparte: TipoContraparte, id: string, desde = -Infinity, hasta = Infinity,
 ): Movimiento[] =>
@@ -123,22 +170,30 @@ export interface Parada {
   punto: Punto
   /** Falso para la entrega de un servicio que aún no se recoge. */
   lista: boolean
+  /** Recogida que debe ocurrir antes. */
+  despuesDe?: string
+  /** Lo que se recoge de una vez. */
+  paquetes?: Domicilio[]
 }
 /** Todo lo que el móvil tiene por hacer, sin ordenar. */
 export function paradasPendientes(db: Db, movilId: string): Parada[] {
-  return serviciosActivos(db, movilId).flatMap((d): Parada[] => {
-    const recogida = { id: `${d.id}-r`, domicilio: d, tipo: 'recogida' as const, punto: d.recogida, lista: true }
-    const entrega = { id: `${d.id}-e`, domicilio: d, tipo: 'entrega' as const, punto: d.entrega, lista: d.estado === 'recogido' }
+  const activos = serviciosActivos(db, movilId)
+  return activos.flatMap((d): Parada[] => {
+    // Un envío se recoge de una vez, por muchas entregas que tenga.
+    const paquetes = d.envioId && d.estado === 'asignado' ? activos.filter((x) => x.envioId === d.envioId && x.estado === 'asignado') : [d]
+    const recogida = { id: `${paquetes[0].id}-r`, domicilio: d, tipo: 'recogida' as const, punto: d.recogida, lista: true, paquetes }
+    const entrega = { id: `${d.id}-e`, domicilio: d, tipo: 'entrega' as const, punto: d.entrega, lista: d.estado === 'recogido', despuesDe: recogida.id }
     if (d.estado === 'recogido') return [entrega]
     if (d.estado === 'devolucion_en_curso') return [{ ...recogida, tipo: 'devolucion' }]
-    return d.estado === 'asignado' ? [recogida, entrega] : []
+    return d.estado === 'asignado' ? (paquetes[0] === d ? [recogida, entrega] : [entrega]) : []
   })
 }
-const escalas = (lista: Parada[]): Escala[] => lista.map((p) => ({ id: p.id, lat: p.punto.lat, lng: p.punto.lng, despuesDe: p.tipo === 'entrega' ? `${p.domicilio.id}-r` : undefined }))
+const escalas = (lista: Parada[]): Escala[] => lista.map((p) => ({ id: p.id, lat: p.punto.lat, lng: p.punto.lng, despuesDe: p.despuesDe }))
 /** Paradas en el orden más corto desde donde está el móvil. `primera` es la que la persona decidió atender antes. */
-export function paradas(db: Db, movilId: string, primera?: string | null): Parada[] {
+export function paradas(db: Db, movilId: string, primera?: string | null, ahora?: number): Parada[] {
   const lista = paradasPendientes(db, movilId)
-  return ordenar(escalas(lista), db.moviles.find((m) => m.id === movilId)?.ubicacion, primera).ids.map((id) => lista.find((p) => p.id === id)!)
+  const ubicacion = db.moviles.find((m) => m.id === movilId)?.ubicacion
+  return ordenar(escalas(lista), ahora === undefined || ubicacionVigente(ubicacion, ahora) ? ubicacion : undefined, primera).ids.map((id) => lista.find((p) => p.id === id)!)
 }
 /** Paradas seguidas en un mismo sitio: se atienden de una vez. */
 export function porSitio(lista: Parada[]): Parada[][] {
@@ -150,12 +205,15 @@ export function porSitio(lista: Parada[]): Parada[][] {
   }
   return sitios
 }
+const escalasDe = (s: ResumenServicio): Escala[] => [{ id: 'nueva-r', lat: s.recogida.lat, lng: s.recogida.lng }, ...s.destinos.map((x, i) => ({ id: `nueva-${i}`, lat: x.lat, lng: x.lng, despuesDe: 'nueva-r' }))]
+/** De la recogida a la última entrega, por el orden más corto. */
+export const recorridoKm = (s: ResumenServicio) => (s.destinos.length > 1 ? ordenar(escalasDe(s), s.recogida).km : s.distanciaKm)
 /** Kilómetros que suma un servicio a lo que el móvil ya lleva. Null si no lleva nada o no comparte su ubicación. */
 export function desvioKm(db: Db, movilId: string, s: ResumenServicio): number | null {
   const desde = db.moviles.find((m) => m.id === movilId)?.ubicacion
   const actuales = escalas(paradasPendientes(db, movilId))
   if (!desde || !actuales.length) return null
-  const con = ordenar([...actuales, { id: 'nueva-r', lat: s.recogida.lat, lng: s.recogida.lng }, { id: 'nueva-e', lat: s.destino.lat, lng: s.destino.lng, despuesDe: 'nueva-r' }], desde)
+  const con = ordenar([...actuales, ...escalasDe(s)], desde)
   return Math.max(0, con.km - ordenar(actuales, desde).km)
 }
 
@@ -166,23 +224,34 @@ export const RADIO_SECTOR_KM = 0.4
 
 export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
   if (u.rol !== 'movil' || u.estado !== 'aprobada') return []
-  if (db.alcance) return db.alcance.ofertables
+  // Una lectura anterior a los envíos múltiples solo tiene el primer destino.
+  if (db.alcance) return db.alcance.ofertables.map((s) => s.destinos?.length ? s : { ...s, destinos: [s.destino] })
   const { ubicacion } = db.moviles.find((m) => m.id === u.id)!
   return db.domicilios
-    .filter((d) => d.estado === 'aceptado')
-    .map((d) => ({
-      id: d.id,
-      codigo: d.codigo,
-      zona: `${zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'} → ${nombreZona(db, d.zonaId)}`,
-      negocio: nombreEmprendimiento(db, d.emprendimientoId),
-      recogida: d.recogida,
-      destino: { zona: nombreZona(db, d.zonaId), ...sector(d.entrega) },
-      // Hasta el sector, no hasta la puerta: la distancia exacta permitiría deducirla.
-      distanciaKm: Math.floor(distanciaKm(d.recogida, sector(d.entrega)) * 10 + 0.5) / 10,
-      aRecogidaKm: ubicacion ? Math.round(distanciaKm(ubicacion, d.recogida) * 10) / 10 : null,
-      tarifa: tarifa(d) ?? 0,
-      ofertado: db.ofertas.some((o) => o.domicilioId === d.id && o.movilId === u.id),
-    }))
+    .filter((d) => d.estado === 'aceptado' && porDecidirJuntas(db, d)[0] === d)
+    .map((d) => {
+      const zona = zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'
+      const destinos = porDecidirJuntas(db, d).map((x) => ({ zona: nombreZona(db, x.zonaId), ...sector(x.entrega) }))
+      // La casa de un invitado se protege igual que la de quien recibe.
+      const particular = esInvitado(db, d.emprendimientoId)
+      const recogida = particular && d.tipo !== 'compra' ? { direccion: `Sector ${zona}`, ...sector(d.recogida) } : d.recogida
+      return {
+        id: d.id,
+        codigo: d.codigo,
+        zona: `${zona} → ${nombreZona(db, d.zonaId)}`,
+        negocio: particular ? 'Invitado' : nombreEmprendimiento(db, d.emprendimientoId),
+        recogida,
+        destino: destinos[0],
+        destinos,
+        ...(d.tipo && { tipo: d.tipo }),
+        ...(d.tipo === 'compra' && { compra: d.valorProducto }),
+        // Hasta el sector, no hasta la puerta: la distancia exacta permitiría deducirla.
+        distanciaKm: Math.floor(distanciaKm(recogida, destinos[0]) * 10 + 0.5) / 10,
+        aRecogidaKm: ubicacion ? Math.round(distanciaKm(ubicacion, recogida) * 10) / 10 : null,
+        tarifa: porDecidirJuntas(db, d).reduce((s, x) => s + (tarifa(x) ?? 0), 0),
+        ofertado: db.ofertas.some((o) => o.domicilioId === d.id && o.movilId === u.id),
+      }
+    })
 }
 
 /** Los mismos, primero los que quedan más cerca. */
@@ -251,6 +320,8 @@ export function vistaPublica(db: Db, token: string, ahora: number): VistaPublica
 export const nombreZona = (db: Db, zonaId: string) => db.zonas.find((z) => z.id === zonaId)?.nombre ?? 'Sin zona'
 export const nombreMovil = (db: Db, id: string) => `Móvil ${db.moviles.find((m) => m.id === id)?.codigo ?? '—'}`
 export const nombreEmprendimiento = (db: Db, id: string) => db.emprendimientos.find((e) => e.id === id)?.nombre ?? '—'
+/** Igual, señalando a quien pidió sin cuenta. */
+export const quienPide = (db: Db, id: string) => `${nombreEmprendimiento(db, id)}${esInvitado(db, id) ? ' · invitado' : ''}`
 export const nombreContraparte = (db: Db, tipo: TipoContraparte, id: string) =>
   tipo === 'movil' ? nombreMovil(db, id) : nombreEmprendimiento(db, id)
 

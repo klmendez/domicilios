@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icono.svg', 'icono-32.png', 'icono-apple.png'],
+      includeAssets: ['marca.svg', 'icono.svg', 'icono-32.png', 'icono-apple.png'],
       manifest: {
         name: 'DOMI por AKORA',
         short_name: 'DOMI',
@@ -19,7 +19,7 @@ export default defineConfig({
         lang: 'es-CO',
         start_url: './',
         display: 'standalone',
-        background_color: '#1553B7',
+        background_color: '#F7F9FC',
         theme_color: '#1553B7',
         icons: [
           { src: 'icono-192.png', sizes: '192x192', type: 'image/png' },

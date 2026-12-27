@@ -1,10 +1,48 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { asignacionVigente, estadoMovil, serviciosActivos } from '../src/dominio/consultas'
+import { asignacionVigente, categoriaSolicitud, cotizacionActual, estadoMovil, serviciosActivos, solicitudPorAtender } from '../src/dominio/consultas'
 import { crearSemilla } from '../src/dominio/semilla'
+import { presentacionSolicitud } from '../src/ui/formato'
 import { Escenario, FOTO, T0, efectivo } from './ayudas'
 
 let e: Escenario
 beforeEach(() => { e = new Escenario() })
+
+describe('categorías operativas de solicitudes', () => {
+  it('distingue lo pendiente de despacho de una respuesta vigente y reclasifica al vencer', () => {
+    const id = e.pedir()
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('por-cotizar')
+    expect(presentacionSolicitud(e.dom(id), e.ahora)).toMatchObject({ texto: 'Nueva solicitud', tono: 'azul' })
+    expect(solicitudPorAtender(e.dom(id), e.ahora)).toBe(true)
+    e.hacer('c-despacho', 'cotizar', { domicilioId: id, importe: 7000 })
+    const vence = cotizacionActual(e.dom(id))!.vence
+    expect(categoriaSolicitud(e.dom(id), vence)).toBe('esperando-respuesta')
+    expect(presentacionSolicitud(e.dom(id), vence)).toMatchObject({ texto: 'Esperando al negocio', tono: 'morado' })
+    expect(solicitudPorAtender(e.dom(id), vence)).toBe(false)
+    e.ahora = vence + 1
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('por-cotizar')
+    expect(presentacionSolicitud(e.dom(id), e.ahora)).toMatchObject({ texto: 'Cotización vencida', tono: 'azul' })
+    expect(solicitudPorAtender(e.dom(id), e.ahora)).toBe(true)
+    e.hacer('c-despacho', 'cotizar', { domicilioId: id, importe: 8000 })
+    e.hacer('e-postres', 'responderCotizacion', { domicilioId: id, version: 2, acepta: false })
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('por-cotizar')
+    expect(presentacionSolicitud(e.dom(id), e.ahora)).toMatchObject({ texto: 'Cotización rechazada', tono: 'azul' })
+  })
+
+  it('mueve la solicitud aceptada a asignación, la novedad a su categoría y excluye el servicio resuelto', () => {
+    const id = e.aceptado()
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('por-asignar')
+    expect(presentacionSolicitud(e.dom(id), e.ahora)).toMatchObject({ texto: 'Por asignar', tono: 'naranja' })
+    e.asignar(id)
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBeNull()
+    e.hacer('m-012', 'reportarNovedad', { domicilioId: id, motivo: 'direccion_errada', detalle: 'No existe' })
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('novedades')
+    expect(presentacionSolicitud(e.dom(id), e.ahora)).toMatchObject({ texto: 'Con novedad', tono: 'rojo' })
+    expect(solicitudPorAtender(e.dom(id), e.ahora)).toBe(true)
+    e.hacer('c-despacho', 'resolverNovedad', { domicilioId: id, decision: 'reintentar', importe: 0, nota: '' })
+    expect(categoriaSolicitud(e.dom(id), e.ahora)).toBeNull()
+    expect(solicitudPorAtender(e.dom(id), e.ahora)).toBe(false)
+  })
+})
 
 describe('cotización', () => {
   it('no permite asignar sin cotización aceptada', () => {

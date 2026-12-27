@@ -21,7 +21,7 @@ export function CuentaMovil() {
   const mias = db.liquidaciones.filter((l) => l.contraparteId === usuario.id)
   const informar = <Link to="/entregar-dinero" className={claseBoton()}><HandCoins size={18} aria-hidden />Entregar dinero</Link>
   return (
-    <Secciones titulo="Mis cuentas" base="/cuenta" acciones={escritorio && informar} resumen={<div className="superficie flex items-center justify-between gap-3"><Saldo saldo={saldo} />{informar}</div>} partes={[
+    <Secciones titulo="Mis cuentas" base="/cuenta" acciones={escritorio && informar} resumen={<div className="superficie flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><Saldo saldo={saldo} />{informar}</div>} partes={[
       { ruta: 'movimientos', texto: 'Movimientos', icono: ListPlus, detalle: `${movimientosPendientes(db, 'movil', usuario.id).length} por liquidar`, elemento: <><div className="superficie"><Saldo saldo={saldo} /></div><Movimientos db={db} tipo="movil" id={usuario.id} /></> },
       { ruta: 'entregas', texto: 'Dinero entregado', icono: HandCoins, detalle: `${entregas.filter((e) => e.estado === 'informado').length} por verificar`, elemento: (
         <Paginas items={[...entregas].reverse()} etiqueta="Entregas de dinero" icono={HandCoins} vacio="Aún no informas entregas de dinero." llave={(e) => e.id}>

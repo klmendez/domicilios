@@ -8,7 +8,8 @@ import { Boton, Nota, Texto } from '../ui/base'
 import { diaLocal, finDia } from '../ui/formato'
 import { MarcoAcceso } from '../ui/Portada'
 import { ICONO } from '../ui/iconos'
-import { Acciones, Exito, Fila, Filas, Pantalla, Redondo } from '../ui/pantalla'
+import { AccesoCircular } from '../ui/inicio'
+import { Acciones, Exito, Pantalla } from '../ui/pantalla'
 import { PUNTO_VACIO, SelectorPunto, puntoCompleto } from '../ui/SelectorPunto'
 
 const PASOS = conServidor ? ['persona', 'datos', 'acceso'] : ['persona', 'datos']
@@ -25,7 +26,7 @@ export function Registro() {
       <Routes>
         <Route index element={(
           <Pantalla titulo="Crear una cuenta" volver="/" encabezado="¿Qué quieres hacer en DOMI?" ancho="forma">
-            <Filas><Fila a="/registro/negocio/persona" antes={<Redondo icono={ICONO.emprendimientos} />} titulo="Tengo un negocio" detalle="Quiero pedir domicilios" /><Fila a="/registro/domiciliario/persona" antes={<Redondo icono={ICONO.moviles} />} titulo="Soy domiciliario" detalle="Quiero recoger y entregar" /></Filas>
+            <div className="grid grow grid-cols-2 content-center gap-4"><AccesoCircular a="/registro/negocio/persona" icono={ICONO.emprendimientos} titulo="Tengo un negocio" detalle="Quiero pedir domicilios" /><AccesoCircular a="/registro/domiciliario/persona" icono={ICONO.moviles} titulo="Soy domiciliario" detalle="Quiero recoger y entregar" /></div>
             <Nota>{conServidor ? 'La central revisa los datos antes de activar la cuenta.' : 'Es una demostración: usa datos inventados. No pide contraseña ni archivos.'}</Nota>
           </Pantalla>)} />
         <Route path="listo" element={<Pantalla titulo="Solicitud" volver="/" ancho="forma"><Exito titulo="¡Solicitud enviada!">La central revisará tus datos. Cuando la apruebe podrás entrar con tu usuario y contraseña.</Exito></Pantalla>} />

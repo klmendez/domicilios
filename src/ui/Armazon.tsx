@@ -6,6 +6,7 @@ import { conexionSimuladaCortada, descartarDeCola, simularCorte } from '../datos
 import { conServidor } from '../datos/servidor'
 import { useCuenta, useSesion } from '../datos/sesion'
 import { Boton, useEscritorio } from './base'
+import { anunciar, detenerAvisos } from './sonido'
 import { SUBROLES } from './formato'
 import { Cabecera, ConCabecera, Marco } from './cabecera'
 
@@ -19,9 +20,29 @@ const Contador = ({ n, className = '' }: { n: number; className?: string }) =>
 export function useIdentidad() {
   const { db, usuario } = useCuenta()
   if (usuario.rol === 'movil') return { nombre: `Móvil ${db.moviles.find((m) => m.id === usuario.id)!.codigo}`, rol: 'Domiciliario' }
-  if (usuario.rol === 'emprendimiento') return { nombre: db.emprendimientos.find((e) => e.id === usuario.id)!.nombre, rol: 'Negocio' }
+  if (usuario.rol === 'emprendimiento') return { nombre: db.emprendimientos.find((e) => e.id === usuario.id)!.nombre, rol: usuario.invitado ? 'Invitado' : 'Negocio' }
   const permiso = SUBROLES[usuario.subrol!]
   return { nombre: usuario.nombre, rol: permiso === usuario.nombre ? 'Central' : `Central · ${permiso}` }
+}
+
+/** Comienza desde la bandeja actual y anuncia cada aviso nuevo de esta sesión una vez. */
+function EscucharAvisos() {
+  const { db, usuario, avisar } = useCuenta()
+  const vistos = useRef<Set<string> | null>(null)
+  const para = bandeja(usuario)
+  useEffect(() => detenerAvisos, [])
+  useEffect(() => {
+    const actuales = db.notificaciones.filter((n) => n.para === para)
+    if (vistos.current) {
+      for (const n of actuales) {
+        if (n.leida || vistos.current.has(n.id)) continue
+        avisar(n.texto, 'info')
+        anunciar(n.texto)
+      }
+    }
+    vistos.current = new Set(actuales.map((n) => n.id))
+  }, [db.notificaciones, para, avisar])
+  return null
 }
 
 /** `abajo` son las pestañas del celular: la barra solo aparece en ellas, nunca en medio de una tarea. */
@@ -34,12 +55,13 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
   const { nombre, rol } = useIdentidad()
   const sinLeer = db.notificaciones.filter((n) => n.para === bandeja(usuario) && !n.leida).length
   const conflictos = cola.filter((c) => c.actorId === usuario.id && c.error)
-  const fila = 'relative flex min-h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors'
+  const fila = 'relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors'
   const visible = abierto ? 'truncate' : 'sr-only'
   const conBarra = !escritorio && abajo.some((e) => e.a === pathname)
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
+      <EscucharAvisos key={usuario.id} />
       <a href="#contenido" onClick={(e) => { e.preventDefault(); contenido.current?.focus() }} className="fixed left-2 top-2 z-50 -translate-y-20 rounded-md bg-white px-4 py-3 font-semibold shadow-flota focus:translate-y-0">Ir al contenido</a>
 
       <ConCabecera quien={{ nombre, rol, avisos: sinLeer }} enlace="/perfil" raices={(escritorio ? enlaces : abajo).map((e) => e.a)}>
@@ -48,7 +70,7 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
         <aside className={`flex shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-borde bg-white px-3 py-4 transition-[width] duration-250 ease-natural ${abierto ? 'w-56' : 'w-17'}`}>
           <nav aria-label="Principal" className="grid gap-1">
             {enlaces.map((e) => (
-              <NavLink key={e.a} to={e.a} end={e.a === '/'} title={abierto ? undefined : e.texto} className={({ isActive }) => `${fila} ${isActive ? 'bg-azul-claro font-semibold text-azul' : 'font-medium text-[#475467] hover:bg-fondo hover:text-tinta'}`}>
+              <NavLink key={e.a} to={e.a} end={e.a === '/'} title={abierto ? undefined : e.texto} className={({ isActive }) => `${fila} ${isActive ? 'bg-azul-claro font-semibold text-azul shadow-[inset_3px_0_0_var(--color-azul)]' : 'font-medium text-[#475467] hover:bg-fondo hover:text-tinta'}`}>
                 <e.icono size={20} strokeWidth={1.8} className="shrink-0" aria-hidden /><span className={visible}>{e.texto}</span>
                 <Contador n={e.pendientes ?? 0} className={abierto ? 'ml-auto' : 'absolute -right-1 -top-1'} />
               </NavLink>
@@ -77,11 +99,11 @@ export function Armazon({ enlaces, abajo, children }: { enlaces: Enlace[]; abajo
         <main ref={contenido} tabIndex={-1} id="contenido" className={`relative min-h-0 flex-1 overflow-hidden outline-none ${conBarra ? '' : 'pb-[env(safe-area-inset-bottom)]'}`}><Contencion key={pathname.split('/')[1]}>{children}</Contencion></main>
 
         {conBarra && (
-          <nav aria-label="Principal" className="flex shrink-0 border-t border-borde bg-white pb-[env(safe-area-inset-bottom)]">
+          <nav aria-label="Principal" className="relative z-10 flex shrink-0 gap-0.5 border-t border-borde bg-white px-1.5 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-3px_16px_-10px_rgb(16_24_40/0.2)]">
             {abajo.map((e) => (
-              <NavLink key={e.a} to={e.a} end className={({ isActive }) => `relative flex min-h-15 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs transition-colors ${isActive ? 'font-semibold text-azul' : 'font-medium text-suave'}`}>
+              <NavLink key={e.a} to={e.a} end className={({ isActive }) => `relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs leading-4 transition-colors active:bg-fondo ${isActive ? 'font-bold text-azul' : 'font-medium text-suave'}`}>
                 {({ isActive }) => <>
-                  <span className={`relative grid place-items-center rounded-full ${e.destacado ? 'size-9 bg-azul text-white' : `h-8 w-13 transition-colors duration-200 ${isActive ? 'bg-azul-claro' : ''}`}`}><e.icono size={e.destacado ? 22 : 23} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden /><Contador n={e.pendientes ?? 0} className="absolute -right-1 -top-1" /></span>
+                  <span className={`relative grid place-items-center transition-colors duration-200 ${e.destacado && pathname !== '/' ? 'size-9 rounded-xl bg-azul text-white shadow-[0_2px_6px_rgb(21_83_183/0.25)]' : `h-8 w-11 rounded-full ${isActive ? 'bg-azul-claro' : ''}`}`}><e.icono size={22} strokeWidth={1.9} aria-hidden /><Contador n={e.pendientes ?? 0} className="absolute -right-1 -top-1" /></span>
                   <span className="max-w-full truncate px-0.5">{e.texto}</span>
                 </>}
               </NavLink>
