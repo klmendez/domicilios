@@ -8,7 +8,7 @@ import { Mapa } from '../mapa/Mapa'
 import { DialogoAccion, type Accion } from '../ui/acciones'
 import { PantallaEstado } from '../ui/Armazon'
 import { Boton, Estado, EstadoSolicitud, claseBoton, useEscritorio } from '../ui/base'
-import { Ficha, LineaMovil, NotaEstado, useAccionesDomicilio, useMapaServicio, useSecciones } from '../ui/Ficha'
+import { Ficha, LineaMovil, NotaEstado, UltimaNota, useAccionesDomicilio, useMapaServicio, useSecciones } from '../ui/Ficha'
 import { pesos } from '../ui/formato'
 import { Cabecera } from '../ui/cabecera'
 import { Acciones, Exito, Fila, Filas, Pantalla, useVolver } from '../ui/pantalla'
@@ -54,6 +54,7 @@ function EnMapa({ d }: { d: Domicilio }) {
       <div className="relative -mx-4 -mt-3 min-h-40 grow basis-0"><Mapa etiqueta="Recorrido del domicilio" marcas={marcas} rutas={rutas} seguible={asignacionVigente(db, d.id)?.movilId} className="absolute! inset-0" /></div>
       <Progreso estado={d.estado} />
       <NotaEstado d={d} />
+      <UltimaNota d={d} />
       {d.estado !== 'novedad' && <LineaMovil d={d} />}
       {accion && <DialogoAccion accion={accion} d={d} alCerrar={() => setAccion(null)} />}
     </Pantalla>

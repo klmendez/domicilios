@@ -32,6 +32,8 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export type Lectura = Db & { ahora: number }
 export const leer = () => llamar<Lectura>('leer')
 export const leerUbicaciones = () => llamar<Record<string, Ubicacion>>('ubicaciones')
+/** El audio de una nota de voz. */
+export const verNota = (nota: string) => llamar<string | null>('ver_nota', { nota })
 export const leerPrueba = (domicilio: string) => llamar<Prueba | null>('ver_prueba', { domicilio })
 /** Dirección larga a la que lleva un enlace corto de Google Maps. */
 export const abrirEnlaceMapa = (enlace: string) => llamar<string>('abrir_enlace_mapa', { enlace })

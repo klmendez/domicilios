@@ -16,6 +16,7 @@ try {
     await borrar('public.cargos', `${enD} or ${enP('emprendimiento_id')}`)
     for (const t of ['ofertas', 'asignaciones']) await borrar(`public.${t}`, `${enD} or ${enP('movil_id')}`)
     await borrar('public.notificaciones', `${enD} or para in (select id::text from p)`)
+    await borrar('public.notas_voz', `${enD} or ${enP('movil_id')}`)
     await borrar('public.domicilios', 'id in (select id from d)')
     for (const t of ['entregas_dinero', 'ubicaciones', 'documentos']) await borrar(`public.${t}`, enP('movil_id'))
     for (const t of ['direcciones', 'acuerdos']) await borrar(`public.${t}`, enP('emprendimiento_id'))

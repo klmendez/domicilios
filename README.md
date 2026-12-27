@@ -52,7 +52,7 @@ Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. 
 - **Las direcciones se ubican de forma aproximada**, con las calles y lugares de OpenStreetMap: en 159 direcciones conocidas de Popayán, la mitad quedó a menos de 20 metros, 9 de cada 10 a menos de 150 y unas pocas no se encontraron. Los barrios nuevos pueden faltar. La persona siempre puede corregir el punto en el mapa.
 - De los enlaces de Google Maps solo se usan las coordenadas que traen. Si un enlace trae solo el nombre, se busca entre los lugares propios. Los enlaces cortos necesitan el servidor: en la demostración no se abren.
 - **El dictado depende del navegador.** Chrome puede enviar el audio al servicio de voz de su fabricante; la pantalla lo avisa. Donde no existe, el botón no aparece y queda el micrófono del teclado. No se ha probado en celulares reales.
-- **No se reciben archivos de audio**: transcribirlos exige contratar un servicio y llamarlo desde el servidor, para no publicar su clave.
+- **Los pedidos no se reciben como archivo de audio**: transcribirlos exige contratar un servicio y llamarlo desde el servidor, para no publicar su clave.
 - El mensaje escrito o pegado se interpreta en el propio equipo, con reglas. Puede equivocarse: lo que llena queda marcado para revisar y nada se envía solo.
 - El GPS funciona solo con la aplicación abierta en pantalla. El recorrido simulado siempre aparece rotulado y no existe en la versión conectada publicada.
 - Faltan: recuperación de contraseña por correo, logo de cada negocio, ganancias del domiciliario por servicio (la empresa no ha definido el pago), verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
@@ -106,6 +106,10 @@ Una recogida, un domiciliario y hasta 5 entregas. Cada entrega es un domicilio p
 ### Invitados
 
 Quien no tiene cuenta entra con nombre, teléfono y dirección (`paginas/Invitado.tsx`). Es un emprendimiento con `invitado: true` y una clave que solo guarda ese navegador: si borra los datos o cierra la sesión, no puede volver a entrar. Puede enviar algo, encargar una compra o pedir una vuelta, y escoge quién paga. Como no tiene cuenta corriente, lo que le toque pagar se le cobra al recoger. En una compra, el domiciliario adelanta el dinero hasta el máximo autorizado y lo recupera al entregar.
+
+### Notas de voz
+
+El domiciliario le habla a la central desde un servicio o desde *Avisos* (`paginas/movil/NotaVoz.tsx`), hasta un minuto y con el vehículo detenido. La central la oye en *Avisos → Notas* o dentro del pedido. El audio se guarda en la tabla `notas_voz`, sin dirección pública: `ver_nota` lo entrega solo a administración, a despacho y a quien lo envió. Al llegar una nota nueva se borran las de más de 30 días. No se transcriben. Sin señal, la nota queda guardada y se envía después.
 
 ### Aceptar la cotización de forma automática
 

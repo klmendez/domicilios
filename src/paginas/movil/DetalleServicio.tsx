@@ -1,4 +1,4 @@
-import { ListChecks, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
+import { ListChecks, Mic, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { ESTADOS_CERRADOS, cobroAlRecoger, compraPorRegistrar, delEnvio, esInvitado, historialMovil, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
@@ -14,6 +14,7 @@ import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
 import { Pedido, coloresPedidos } from '../../ui/pedido'
 import { useGps } from './gps'
+import { PantallaNota } from './NotaVoz'
 import { AvisoMarcha, VERBO, comoLlegar, useFalta } from './piezas'
 
 /** Se monta en `/domicilio/*`. */
@@ -40,13 +41,14 @@ function Buscar() {
 function Pasos({ d }: { d: Domicilio }) {
   const { cola } = useCuenta()
   const { enMarcha } = useGps()
-  const enCola = cola.some((c) => !c.error && (c.comando.datos as { domicilioId?: string }).domicilioId === d.id)
+  const enCola = cola.some((c) => !c.error && c.comando.tipo !== 'enviarNota' && (c.comando.datos as { domicilioId?: string }).domicilioId === d.id)
   // Nada se registra en marcha, ni dos veces, ni fuera del estado que corresponde.
   const solo = (estados: Domicilio['estado'][], x: ReactNode) => (!enCola && !enMarcha && estados.includes(d.estado) ? x : <Navigate to={`/domicilio/${d.id}`} replace />)
   return (
     <Routes>
       <Route index element={<Servicio d={d} enCola={enCola} />} />
       <Route path="datos" element={<DatosServicio d={d} />} />
+      <Route path="nota" element={<PantallaNota d={d} />} />
       <Route path="recoger" element={solo(['asignado'], <Recoger d={d} />)} />
       <Route path="entregar/*" element={solo(['recogido'], <Entregar d={d} />)} />
       <Route path="novedad" element={solo(['asignado', 'recogido'], <Novedad d={d} />)} />
@@ -91,6 +93,7 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
       </div>
       {d.estado !== 'devolucion_en_curso' && <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">{d.estado === 'asignado' && cobro ? 'Cobrar al recoger' : 'Cobrar al destinatario'}{compra && <span className="block text-sm">más la compra, hasta {pesos(d.valorProducto)}</span>}</span><span className={`importe text-2xl ${saldo || (d.estado === 'asignado' && cobro) ? '' : 'text-verde-texto'}`}>{pesos(d.estado === 'asignado' && cobro ? cobro : saldo)}</span></div>}
       <div className="flex gap-2 *:flex-1"><a target="_blank" rel="noreferrer" href={comoLlegar(punto)} className={claseBoton('accion')}><Navigation size={18} strokeWidth={1.9} aria-hidden />Cómo llegar</a><Link to={`${base}/datos`} className={claseBoton('secundario')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />Todos los datos</Link></div>
+      <Link to={`${base}/nota`} className="flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-azul"><Mic size={18} strokeWidth={1.9} aria-hidden />Nota de voz a la central</Link>
     </Pantalla>
   )
   return escritorio ? <div className="flex h-full"><div className="plana w-[30rem] shrink-0 border-r border-borde bg-white">{cuerpo}</div><div className="relative flex-1">{mapa}</div></div> : cuerpo

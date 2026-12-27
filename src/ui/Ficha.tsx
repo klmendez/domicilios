@@ -1,9 +1,9 @@
 // Todo lo que se puede saber y hacer con un domicilio: panel en computador, pantallas en el celular.
-import { Check, Copy, ExternalLink, Link2, Link2Off, Phone, ShieldCheck, Star, X, type LucideIcon } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, Link2Off, Mic, Phone, ShieldCheck, Star, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
+  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, notasDeVoz, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
 } from '../dominio/consultas'
 import type { Domicilio } from '../dominio/tipos'
 import { conServidor, leerPrueba } from '../datos/servidor'
@@ -14,6 +14,7 @@ import { DialogoAccion, accionPendiente, type Accion } from './acciones'
 import { Boton, BotonIcono, Datos, Estado, EstadoDeMovil, EstadoSolicitud, Insignia, Nota, Opciones, TONO_ESTADO, Telefono, Texto, claseBoton } from './base'
 import { ESTADOS, MEDIOS, MOTIVOS, RECEPTORES, SERVICIOS, fechaHora, hace, pagador, pesos } from './formato'
 import { ICONO, ICONO_ESTADO } from './iconos'
+import { FilaNota } from './notas'
 import { Fila, Paginas } from './pantalla'
 import { Progreso, Trayecto } from './Trayecto'
 
@@ -39,10 +40,12 @@ export function useSecciones(d: Domicilio): SeccionFicha[] {
   const prueba = d.prueba ?? d.devolucion?.prueba
   const eventos = db.eventos.filter((x) => x.domicilioId === d.id)
   const envio = delEnvio(db, d)
+  const notas = usuario.rol === 'central' ? notasDeVoz(db, usuario, d.id) : []
   const r: (SeccionFicha | false | undefined)[] = [
     { id: 'datos', texto: 'Datos', icono: ICONO.ubicacion, resumen: d.producto, elemento: <DatosDomicilio d={d} /> },
     envio.length > 1 && { id: 'entregas', texto: 'Entregas', icono: ICONO.recorridos, resumen: `${envio.length} con la misma recogida`, elemento: <Entregas d={d} /> },
     { id: 'cobro', texto: 'Cobro', icono: ICONO.recaudos, resumen: `Por cobrar ${pesos(saldoDestinatario(db, d.id))}`, elemento: <Cobro d={d} saldo={saldoDestinatario(db, d.id)} /> },
+    notas.length > 0 && { id: 'notas', texto: 'Notas de voz', icono: Mic, resumen: String(notas.length), elemento: <Paginas items={notas} alto={4.25} etiqueta="Notas de voz" vacio="" llave={(n) => n.id}>{(n) => <FilaNota nota={n} />}</Paginas> },
     { id: 'historial', texto: 'Historial', icono: ICONO.auditoria, resumen: eventos.at(-1)?.titulo, elemento: <Historial d={d} /> },
     !!d.seguimiento && { id: 'enlace', texto: 'Enlace', icono: Link2, resumen: 'Para que el cliente siga su pedido', elemento: <Enlace d={d} cerrado={cerrado} editable={editable} /> },
     !!prueba && { id: 'prueba', texto: 'Prueba', icono: ShieldCheck, resumen: { codigo: 'Código verificado', foto: 'Foto de la entrega', firma: 'Firma de quien recibió' }[prueba.tipo], elemento: <VerPrueba prueba={prueba} domicilioId={d.id} /> },
@@ -77,6 +80,12 @@ export function OpcionCotizacion({ activa, cambiar, mixto }: { activa: boolean; 
 }
 
 /** Avisos del estado: problema, cancelación o diferencia de dinero. */
+/** La última nota de voz del móvil, para oírla sin buscarla. */
+export function UltimaNota({ d }: { d: Domicilio }) {
+  const { db, usuario } = useCuenta()
+  const nota = usuario.rol === 'central' && !ESTADOS_CERRADOS.includes(d.estado) && notasDeVoz(db, usuario, d.id)[0]
+  return nota ? <div className="lista"><FilaNota key={nota.id} nota={nota} /></div> : null
+}
 export function NotaEstado({ d }: { d: Domicilio }) {
   const { db, usuario, ahora, hacer } = useCuenta()
   const saldo = saldoDestinatario(db, d.id), novedad = d.novedades.at(-1)
@@ -132,7 +141,7 @@ export function Ficha({ d, accionInicial = null, alCerrar, pagina }: { d: Domici
         {alCerrar && <BotonIcono icono={X} texto="Cerrar el detalle" onClick={alCerrar} className="-mr-2" />}
       </header>
       <Progreso estado={d.estado} />
-      <div className="mt-3 empty:hidden"><NotaEstado d={d} /></div>
+      <div className="mt-3 grid gap-3 empty:hidden"><NotaEstado d={d} /><UltimaNota d={d} /></div>
       <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
         {acciones.map((a) => <Boton key={a.accion} variante={a.clase === 'principal' ? 'primario' : a.clase === 'peligro' ? 'peligro' : 'secundario'} className={a.clase === 'principal' ? 'grow' : ''} onClick={() => setAccion(a.accion)}>{a.texto}</Boton>)}
       </div>

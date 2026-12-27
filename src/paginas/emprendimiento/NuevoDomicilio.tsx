@@ -13,6 +13,7 @@ import { NotaEstado, OpcionCotizacion } from '../../ui/Ficha'
 import { MEDIOS, pesos } from '../../ui/formato'
 import { Buscar } from '../../ui/ListaDomicilios'
 import { AccesoCircular, AccionCircular } from '../../ui/inicio'
+import { Ondas } from '../../ui/Ondas'
 import { Acciones, Avatar, Exito, Fila, Filas, Llamado, Paginas, Pantalla, Redondo } from '../../ui/pantalla'
 import { SelectorPunto, puntoCompleto, type PuntoParcial } from '../../ui/SelectorPunto'
 import { hayVoz, useDictado } from '../../ui/voz'
@@ -180,13 +181,6 @@ function Dictar({ inicial, alLeer, volver = '/nuevo' }: { inicial: string; alLee
     </Pantalla>
   )
 }
-const ALTOS = [10, 18, 30, 22, 40, 26, 14]
-/** Se mueven solo cuando se reconoce voz, no como adorno. */
-const Ondas = ({ activa, pulso, espejo }: { activa: boolean; pulso: number; espejo?: boolean }) => (
-  <span aria-hidden className={`flex h-12 items-center gap-1 ${espejo ? '-scale-x-100' : ''}`}>
-    {ALTOS.map((h, i) => <span key={`${i}-${pulso}`} className={`w-1 rounded-full bg-vivo ${activa && pulso ? 'onda' : ''}`} style={{ height: h, opacity: activa ? 0.35 + i * 0.09 : 0.2, scale: '1 0.35', animationDelay: `${i * 35}ms` }} />)}
-  </span>
-)
 const Mensaje = ({ valor, alCambiar, alPegar, crece }: { valor: string; alCambiar: (v: string) => void; alPegar?: (v: string) => void; crece?: boolean }) => (
   <label className={`flex min-h-0 flex-col ${crece ? 'grow' : ''}`}><span className="mb-1.5 text-sm font-medium">Tu mensaje</span>
     <textarea rows={3} maxLength={4000} value={valor} onChange={(e) => alCambiar(e.target.value)} placeholder="Una torta para Laura, 310 555 1234, Calle 5 # 6-20. Cuesta 50 mil y ya abonó 20 mil."

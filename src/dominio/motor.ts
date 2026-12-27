@@ -2,7 +2,7 @@
 // Función pura: recibe el estado y un comando, y devuelve el estado nuevo o lanza ErrorDominio.
 // Cada comando equivale a una transacción de servidor: o se aplica entero o no se aplica.
 import {
-  ESTADOS_CERRADOS, MAXIMO_ENTREGAS, MAXIMO_INVITADO, asignacionVigente, cargosDestinatario, cobroAlRecoger, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, impedimentoMovil,
+  ESTADOS_CERRADOS, MAXIMO_ENTREGAS, MAXIMO_INVITADO, SEGUNDOS_NOTA, asignacionVigente, cargosDestinatario, cobroAlRecoger, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, impedimentoMovil,
   movimientosPendientes, nombreContraparte, nombreMovil, porDecidirJuntas, saldoCargo, saldoDestinatario, tienePermiso, zonaDe,
   type Permiso,
 } from './consultas'
@@ -829,6 +829,24 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     exigir(/^\d\d:\d\d$/.test(c.abre) && /^\d\d:\d\d$/.test(c.cierra) && c.abre < c.cierra, 'El horario no es válido.')
     t.db.configuracion = { ...c }
     t.auditar('Configuración', `Límite ${c.limitePorMovil}, cotización ${c.vigenciaCotizacionMin} min, enlace ${c.vigenciaEnlaceHoras} h, horario ${c.abre}–${c.cierra}`)
+  },
+  enviarNota(t, { domicilioId, segundos, audio }) {
+    const u = t.rol('movil')
+    const d = domicilioId ? t.domicilioAsignado(domicilioId) : undefined
+    exigir(Number.isInteger(segundos) && segundos >= 1 && segundos <= SEGUNDOS_NOTA, 'La nota debe durar entre 1 segundo y 1 minuto.')
+    exigir(audio.length <= 1_500_000 && /^data:audio\/(webm|mp4|ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(audio), 'No se pudo leer la nota de voz. Grábala de nuevo.')
+    const notas = (t.db.notas ?? []).filter((n) => n.fecha >= t.ahora - 30 * 86_400_000)
+    exigir(notas.filter((n) => n.movilId === u.id && n.fecha > t.ahora - 3_600_000).length < 30, 'Enviaste muchas notas seguidas. Espera un momento o llama a la central.')
+    const id = t.ctx.nuevoId()
+    t.db.notas = [...notas, { id, movilId: u.id, domicilioId: d?.id, segundos, fecha: t.ahora, audio }]
+    t.avisar('central', `Nota de voz de ${nombreMovil(t.db, u.id)}${d ? ` · ${d.codigo}` : ''}`, d?.id)
+    return id
+  },
+  oirNota(t, { notaId }) {
+    t.central('despacho')
+    const n = t.db.notas?.find((x) => x.id === notaId)
+    exigir(n, 'La nota de voz ya no existe.')
+    n.oida ??= t.ahora
   },
   marcarLeidas(t) {
     const u = t.actor

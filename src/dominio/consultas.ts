@@ -2,7 +2,7 @@
 // y a la función pública de seguimiento; aquí definen qué recibe cada pantalla.
 import { mismoSitio, ordenar, type Escala } from './recorrido'
 import type {
-  Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, Punto,
+  Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, NotaVoz, Punto,
   QuienPaga, ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona,
 } from './tipos'
 
@@ -39,6 +39,7 @@ export function agrupar(lista: Domicilio[]): Domicilio[] {
 const numero = (d: Domicilio) => Number(d.codigo.replace(/\D/g, ''))
 export const MAXIMO_ENTREGAS = 5
 export const MAXIMO_INVITADO = 3
+export const SEGUNDOS_NOTA = 60
 export const esInvitado = (db: Db, id: string) => !!db.usuarios.find((u) => u.id === id)?.invitado
 
 export const cotizacionActual = (d: Domicilio): Cotizacion | undefined => d.cotizaciones[d.cotizaciones.length - 1]
@@ -318,6 +319,9 @@ export function vistaPublica(db: Db, token: string, ahora: number): VistaPublica
 }
 
 export const nombreZona = (db: Db, zonaId: string) => db.zonas.find((z) => z.id === zonaId)?.nombre ?? 'Sin zona'
+/** Notas de voz que esta persona puede oír, de la más nueva a la más vieja. */
+export const notasDeVoz = (db: Db, u: Usuario, domicilioId?: string): NotaVoz[] =>
+  (db.notas ?? []).filter((n) => (u.rol === 'movil' ? n.movilId === u.id : tienePermiso(u, 'despacho')) && (!domicilioId || n.domicilioId === domicilioId)).reverse()
 export const nombreMovil = (db: Db, id: string) => `Móvil ${db.moviles.find((m) => m.id === id)?.codigo ?? '—'}`
 export const nombreEmprendimiento = (db: Db, id: string) => db.emprendimientos.find((e) => e.id === id)?.nombre ?? '—'
 /** Igual, señalando a quien pidió sin cuenta. */

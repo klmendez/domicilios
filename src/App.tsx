@@ -27,6 +27,7 @@ import { Cuentas, PlanComercial } from './paginas/emprendimiento/Cuentas'
 import { Lugares } from './paginas/emprendimiento/Lugares'
 import { ProveedorGps } from './paginas/movil/gps'
 import { Inicio as InicioM, PantallaDisponibilidad } from './paginas/movil/Inicio'
+import { PantallaNota } from './paginas/movil/NotaVoz'
 import { AlertaSolicitudes } from './paginas/movil/Solicitud'
 import { Disponible, Servicios } from './paginas/movil/Servicios'
 import { Paradas, Ruta } from './paginas/movil/Ruta'
@@ -84,6 +85,7 @@ function Domiciliario() {
           <Route path="perfil/*" element={<RutasCuenta extras={<><AccesoCircular a="/perfil/documentos" icono={ICONO.liquidaciones} titulo="Documentos" /><AccesoCircular a="/disponibilidad" icono={ICONO.ubicacion} titulo="Disponibilidad y ubicación" /></>}><Route path="documentos" element={<Documentos />} /></RutasCuenta>} />
           <Route path="domicilio/*" element={<DetalleServicio />} />
           <Route path="avisos" element={<Avisos />} />
+          <Route path="nota" element={<PantallaNota />} />
           {alInicio}
         </Routes>
       </Armazon>

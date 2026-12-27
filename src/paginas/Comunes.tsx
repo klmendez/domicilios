@@ -2,7 +2,7 @@
 import { Bell, CheckCheck, Download, FileText, KeyRound, LogOut, MapPinned, Mic, PlusSquare, Printer, Share, ShieldCheck, WifiOff, UserRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { bandeja, domiciliosVisibles, nombreContraparte } from '../dominio/consultas'
+import { bandeja, domiciliosVisibles, nombreContraparte, notasDeVoz, tienePermiso } from '../dominio/consultas'
 import type { Liquidacion } from '../dominio/tipos'
 import { simularCorte } from '../datos/almacen'
 import { conServidor } from '../datos/servidor'
@@ -13,6 +13,7 @@ import { Boton, Casilla, Datos, Dialogo, Nota, Segmentos, Tabla } from '../ui/ba
 import { fecha, fechaHora, hace, pesos } from '../ui/formato'
 import { activarSonido, sonidoActivo } from '../ui/sonido'
 import { ICONO } from '../ui/iconos'
+import { FilaNota } from '../ui/notas'
 import { AccesoCircular } from '../ui/inicio'
 import { aplicarMovimiento, movimientoElegido } from '../ui/movimiento'
 import { Acciones, Avatar, Fila, Filas, Paginas, Pantalla, Redondo } from '../ui/pantalla'
@@ -20,20 +21,25 @@ import { Acciones, Avatar, Fila, Filas, Paginas, Pantalla, Redondo } from '../ui
 export function Avisos() {
   const { db, usuario, ahora, hacer } = useCuenta()
   const [sonido, setSonido] = useState(sonidoActivo)
-  const [ver, setVer] = useState<'todos' | 'nuevos' | 'domicilios'>('todos')
+  const [ver, setVer] = useState<'todos' | 'nuevos' | 'domicilios' | 'notas'>('todos')
   const todos = db.notificaciones.filter((n) => n.para === bandeja(usuario)).reverse()
   const sinLeer = todos.filter((n) => !n.leida)
   const lista = ver === 'nuevos' ? sinLeer : ver === 'domicilios' ? todos.filter((n) => n.domicilioId) : todos
   const visibles = new Set(domiciliosVisibles(db, usuario).map((d) => d.id))
+  const oye = tienePermiso(usuario, 'despacho')
+  const notas = notasDeVoz(db, usuario)
   return (
-    <Pantalla titulo="Avisos" volver="/perfil" pestanas={<Segmentos etiqueta="Qué avisos ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'todos', t: 'Todos' }, { v: 'nuevos', t: 'Sin leer', n: sinLeer.length }, { v: 'domicilios', t: 'Domicilios' }]} />}
+    <Pantalla titulo="Avisos" volver="/perfil" pestanas={<Segmentos etiqueta="Qué avisos ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'todos', t: 'Todos' }, { v: 'nuevos', t: 'Sin leer', n: sinLeer.length }, { v: 'domicilios', t: 'Domicilios' }, ...(oye ? [{ v: 'notas' as const, t: 'Notas', n: notas.filter((n) => !n.oida).length }] : [])]} />}
       pie={sinLeer.length > 0 && <Acciones><Boton variante="accion" icono={CheckCheck} onClick={() => hacer('marcarLeidas', {})}>Marcar como leídos</Boton></Acciones>}>
+      {usuario.rol === 'movil' && <Filas><Fila a="/nota" icono={Mic} titulo="Nota de voz a la central" detalle="Graba hasta un minuto" /></Filas>}
       <Casilla etiqueta="Sonido y voz para los avisos en este dispositivo" valor={sonido} alCambiar={(si) => { activarSonido(si); setSonido(si) }} />
-      <Paginas items={lista} alto={4.75} clave={ver} etiqueta="Avisos" icono={Bell} vacio="No tienes avisos aquí." llave={(n) => n.id}>
+      {ver === 'notas' ? <Paginas items={notas} alto={4.25} clave="notas" etiqueta="Notas de voz" icono={Mic} vacio="Los domiciliarios aún no han enviado notas de voz." llave={(n) => n.id}>
+        {(n) => <FilaNota nota={n} enlace={n.domicilioId && visibles.has(n.domicilioId) ? `/domicilio/${n.domicilioId}` : undefined} />}
+      </Paginas> : <Paginas items={lista} alto={4.75} clave={ver} etiqueta="Avisos" icono={Bell} vacio="No tienes avisos aquí." llave={(n) => n.id}>
         {(n) => <Fila a={n.domicilioId && visibles.has(n.domicilioId) ? `/domicilio/${n.domicilioId}` : undefined}
           antes={<span aria-hidden className={`mx-1 size-2.5 shrink-0 rounded-full ${n.leida ? 'bg-borde' : 'bg-naranja'}`} />}
           titulo={<span className={`line-clamp-2 whitespace-normal text-sm leading-5 ${n.leida ? 'font-medium' : ''}`}>{n.texto}</span>} detalle={`${hace(n.fecha, ahora)}${n.leida ? '' : ' · sin leer'}`} />}
-      </Paginas>
+      </Paginas>}
     </Pantalla>
   )
 }
@@ -91,6 +97,7 @@ function MisDatos() {
   )
 }
 export function Privacidad() {
+  const { usuario } = useCuenta()
   const [reducido, setReducido] = useState(movimientoElegido)
   const punto = (Icono: LucideIcon, t: string, x: string) => <div key={t} className="flex gap-3 py-3"><Icono size={22} strokeWidth={1.8} className="mt-0.5 shrink-0 text-azul" aria-hidden /><p><b className="block font-semibold">{t}</b><span className="text-sm text-suave">{x}</span></p></div>
   return (
@@ -98,7 +105,7 @@ export function Privacidad() {
       <Filas>
         {punto(MapPinned, 'Ubicación', 'Solo se comparte la del domiciliario, cuando la activa y está disponible o en servicio.')}
         {punto(FileText, 'Datos del cliente', 'El domiciliario los ve únicamente mientras lleva el pedido.')}
-        {punto(Mic, 'Dictado por voz', 'Tu navegador puede procesar el audio con su propio servicio. DOMI no guarda el audio.')}
+        {usuario.rol === 'movil' ? punto(Mic, 'Notas de voz', 'Solo las oye la central. Se borran a los 30 días.') : punto(Mic, 'Dictado por voz', 'Tu navegador puede procesar el audio con su propio servicio. DOMI no guarda el audio.')}
       </Filas>
       <Casilla etiqueta="Reducir las animaciones" valor={reducido} alCambiar={(v) => { aplicarMovimiento(v); setReducido(v) }} />
     </Pantalla>

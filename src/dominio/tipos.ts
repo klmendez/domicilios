@@ -281,6 +281,17 @@ export interface Configuracion {
   cierra: string
 }
 
+/** De un móvil para la central. Con servidor, el audio se pide aparte al oírla. */
+export interface NotaVoz {
+  id: string
+  movilId: string
+  domicilioId?: string
+  segundos: number
+  fecha: number
+  /** Cuándo la oyó la central. */
+  oida?: number
+  audio?: string
+}
 export interface Notificacion {
   id: string
   /** 'central' o el id del móvil / emprendimiento. */
@@ -348,6 +359,8 @@ export interface Db {
   movimientos: Movimiento[]
   liquidaciones: Liquidacion[]
   notificaciones: Notificacion[]
+  /** No existe en los datos que un equipo guardó antes de esta función. */
+  notas?: NotaVoz[]
   auditoria: RegistroAuditoria[]
   /** Resultado por id de comando: hace idempotentes los reintentos. */
   procesados: Record<string, string | null>
@@ -464,6 +477,8 @@ export interface Comandos {
 
   guardarZona: { zonaId: string | null; zona: Omit<Zona, 'id'> }
   guardarConfiguracion: Configuracion
+  enviarNota: { domicilioId?: string; segundos: number; audio: string }
+  oirNota: { notaId: string }
   marcarLeidas: Record<string, never>
 }
 
