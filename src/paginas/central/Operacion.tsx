@@ -1,14 +1,15 @@
 import { ChevronRight, Phone, Route, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ESTADOS_ACTIVOS_MOVIL, estadoMovil, impedimentoMovil, paradas, serviciosActivos, type EstadoMovil } from '../../dominio/consultas'
+import { ESTADOS_ACTIVOS_MOVIL, estadoMovil, impedimentoMovil, paradas, porSitio, serviciosActivos, type EstadoMovil } from '../../dominio/consultas'
 import type { EstadoDomicilio, Movil } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
-import { useRutasServicios } from '../../mapa/servicios'
+import { marcasSitios, useRutasServicios } from '../../mapa/servicios'
 import { marcaMovil, type Marca } from '../../mapa/tipos'
 import { DialogoAccion, type Accion } from '../../ui/acciones'
 import { BotonIcono, Datos, EstadoDeMovil, Incrustado, Nota, Segmentos, Telefono, claseBoton } from '../../ui/base'
+import { coloresPedidos } from '../../ui/pedido'
 import { Cabecera } from '../../ui/cabecera'
 import { Ficha, useMapaServicio } from '../../ui/Ficha'
 import { diaLocal, hace, inicioDia } from '../../ui/formato'
@@ -56,7 +57,7 @@ export function Operacion() {
   if (domicilio) marcas = domicilio.estado === 'aceptado' ? [...servicio.marcas, ...flota.filter((x) => x.estado !== 'desconectado')] : servicio.marcas
   if (movil) marcas = [
     ...[marcaMovil(db, movil, ahora)].filter((x): x is Marca => !!x),
-    ...paradas(db, movil.id).map((p, i): Marca => ({ id: p.id, tipo: 'parada', numero: i + 1, siguiente: i === 0, lat: p.punto.lat, lng: p.punto.lng, texto: `Parada ${i + 1}: ${p.tipo} de ${p.domicilio.codigo}` })),
+    ...marcasSitios(porSitio(paradas(db, movil.id)), coloresPedidos(db, movil.id)),
   ]
   const elegir = (s: Seleccion) => setSel(s)
 
@@ -150,7 +151,7 @@ export function MapaCentral() {
   const x = moviles.find((y) => y.m.id === id)
   const servicios = x ? serviciosActivos(db, x.m.id) : []
   const { rutas } = useRutasServicios(servicios.map((d) => ({ d, ubicacion: x?.m.ubicacion })))
-  const marcas = x ? [marcaMovil(db, x.m, ahora), ...paradas(db, x.m.id).map((p, i): Marca => ({ id: p.id, tipo: 'parada', numero: i + 1, siguiente: i === 0, lat: p.punto.lat, lng: p.punto.lng, texto: `Parada ${i + 1}: ${p.tipo} de ${p.domicilio.codigo}` }))] : moviles.map(({ m }) => marcaMovil(db, m, ahora))
+  const marcas = x ? [marcaMovil(db, x.m, ahora), ...marcasSitios(porSitio(paradas(db, x.m.id)), coloresPedidos(db, x.m.id))] : moviles.map(({ m }) => marcaMovil(db, m, ahora))
   return (
     <Pantalla titulo="Mapa">
       <div className="relative -mx-4 -my-3 min-h-60 grow">

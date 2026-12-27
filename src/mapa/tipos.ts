@@ -20,6 +20,8 @@ export interface Marca {
   rumbo?: number
   numero?: number
   siguiente?: boolean
+  /** Un color por cada pedido que se atiende en la parada. */
+  colores?: string[]
   capturada?: number
 }
 export interface Margen { top?: number; right?: number; bottom?: number; left?: number }

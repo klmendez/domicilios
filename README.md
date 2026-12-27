@@ -92,7 +92,12 @@ El buscador de direcciones usa `src/mapa/popayan.json`: lo que se escribe no se 
 
 ### A cuánto está el domiciliario
 
-Antes de asignar, el móvil ve la distancia y el tiempo hasta la recogida, nunca la dirección. La distancia sale de su última ubicación, redondeada a 100 m. La vía y los minutos son un cálculo propio (`cercania` en `consultas.ts`): supone 25 km/h y no conoce el tráfico. Así la ubicación real no se envía a un servicio de rutas.
+Cuando el cliente acepta la cotización, a cada móvil disponible y con cupo le sube una tarjeta con sonido y vibración (`paginas/movil/Solicitud.tsx`). Se ofrece o la deja pasar; la central escoge. El aviso solo funciona con la aplicación abierta.
+
+Antes de asignarse, el móvil ve el negocio con su dirección. De la entrega ve solo el sector: el centro de una cuadrícula de unos 550 m. La dirección y el teléfono del cliente llegan con la asignación.
+
+Con varios domicilios, `dominio/recorrido.ts` busca el orden más corto en línea recta, siempre recogiendo antes de entregar. Las paradas a menos de 60 m salen juntas y cada pedido tiene su color. El domiciliario puede escoger cuál atender primero.
+ La distancia sale de su última ubicación, redondeada a 100 m. La vía y los minutos son un cálculo propio (`cercania` en `consultas.ts`): supone 25 km/h y no conoce el tráfico. Así la ubicación real no se envía a un servicio de rutas.
 
 Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
 

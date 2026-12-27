@@ -6,9 +6,17 @@ import { useCuenta } from '../../datos/sesion'
 import { Interruptor, Nota, Opciones, claseBoton } from '../../ui/base'
 import { hace, pesos, tramo } from '../../ui/formato'
 import { Llamado } from '../../ui/pantalla'
+import { numeroDe, VERBO } from '../../mapa/servicios'
+import { Pedido, coloresPedidos } from '../../ui/pedido'
 import { useGps } from './gps'
 
-export const VERBO = { recogida: 'Recoger', entrega: 'Entregar', devolucion: 'Devolver' }
+export { VERBO }
+/** Qué se hace en una parada, con el color de cada pedido. */
+export function Tareas({ sitio }: { sitio: Parada[] }) {
+  const { db, usuario } = useCuenta()
+  const colores = coloresPedidos(db, usuario.id)
+  return <span className="flex min-w-0 flex-wrap items-center gap-1">{sitio.map((p) => <Pedido key={p.id} codigo={`${VERBO[p.tipo]} ${numeroDe(p.domicilio.codigo)}`} color={colores[p.domicilio.id]} />)}</span>
+}
 export const comoLlegar = (p: { lat: number; lng: number }) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
 
 /** Con servidor, la posición inventada solo existe mientras se desarrolla: nunca en la versión publicada. */
@@ -64,7 +72,8 @@ export function AvisoUbicacion() {
 export const AvisoMarcha = () => <Nota tono="ambar" icono={TriangleAlert}>Vas en marcha. Detén el vehículo para registrar en la aplicación.</Nota>
 
 /** La próxima parada manda en toda la experiencia del domiciliario. */
-export function ProximaParada({ p }: { p: Parada }) {
+export function ProximaParada({ sitio }: { sitio: Parada[] }) {
+  const [p] = sitio
   const { db } = useCuenta()
   const falta = useFalta()(p.punto)
   const { domicilio: d } = p
@@ -73,7 +82,7 @@ export function ProximaParada({ p }: { p: Parada }) {
     <section aria-label="Próxima parada">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-sm font-semibold text-naranja-texto"><span aria-hidden className="grid size-6 place-items-center rounded-full bg-naranja text-xs font-bold text-noche">1</span>{VERBO[p.tipo]} {d.codigo}</p>
+          <div className="flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-naranja text-xs font-bold text-noche">1</span><Tareas sitio={sitio} /></div>
           <p className="mt-1.5 line-clamp-2 text-[1.0625rem] font-bold leading-6">{p.punto.direccion}</p>
           <p className="truncate text-sm text-suave">{p.tipo === 'entrega' ? d.destinatario.nombre : db.emprendimientos.find((e) => e.id === d.emprendimientoId)!.nombre}</p>
           {falta && <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-azul"><Route size={16} strokeWidth={2} aria-hidden />A {falta}</p>}

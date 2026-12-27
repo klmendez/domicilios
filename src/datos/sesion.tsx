@@ -9,7 +9,7 @@ import { Logo, Marca } from '../ui/iconos'
 // Con servidor, la guarda Supabase y es una por navegador.
 const CLAVE = 'domi-sesion'
 
-interface Aviso { id: number; texto: string; tono: 'ok' | 'error' }
+interface Aviso { id: number; texto: string; tono: 'ok' | 'info' | 'error' }
 interface Sesion {
   db: Db
   usuario: Usuario | null
@@ -18,6 +18,7 @@ interface Sesion {
   cola: EnCola[]
   avisos: Aviso[]
   cerrarAviso: (id: number) => void
+  avisar: (texto: string, tono: Aviso['tono']) => void
   /** Solo en la demo: elige un perfil sin contraseña. */
   entrar: (usuarioId: string) => void
   salir: () => void
@@ -78,8 +79,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const salir = useCallback(() => { sessionStorage.removeItem(`domi-pedido:${usuarioId}`); if (conServidor) return void cerrarSesion(); sessionStorage.removeItem(CLAVE); setUsuarioId(null) }, [usuarioId])
 
   const valor = useMemo(
-    () => db && { db, usuario: db.usuarios.find((u) => u.id === usuarioId) ?? null, ahora, enLinea, cola, avisos, cerrarAviso, entrar, salir, hacer, intentar },
-    [db, usuarioId, ahora, enLinea, cola, avisos, cerrarAviso, entrar, salir, hacer, intentar],
+    () => db && { db, usuario: db.usuarios.find((u) => u.id === usuarioId) ?? null, ahora, enLinea, cola, avisos, cerrarAviso, avisar, entrar, salir, hacer, intentar },
+    [db, usuarioId, ahora, enLinea, cola, avisos, cerrarAviso, avisar, entrar, salir, hacer, intentar],
   )
   if (fallo) return <p role="alert" className="p-8 text-center">{fallo}</p>
   if (!valor) return <div role="status" className="grid h-dvh place-content-center justify-items-center gap-4"><Logo className="size-20 animate-surge" /><Marca /><span className="sr-only">Cargando…</span></div>

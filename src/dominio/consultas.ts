@@ -1,5 +1,6 @@
 // Lecturas con alcance por rol. En producción estas reglas pasan a políticas RLS
 // y a la función pública de seguimiento; aquí definen qué recibe cada pantalla.
+import { mismoSitio, ordenar, type Escala } from './recorrido'
 import type {
   Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, Punto,
   QuienPaga, ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona,
@@ -123,20 +124,45 @@ export interface Parada {
   /** Falso para la entrega de un servicio que aún no se recoge. */
   lista: boolean
 }
-/** Orden de trabajo del móvil: primero lo que ya lleva, luego lo que debe recoger. */
-export function paradas(db: Db, movilId: string, primero?: string | null): Parada[] {
-  const orden: EstadoDomicilio[] = ['recogido', 'devolucion_en_curso', 'asignado']
-  return serviciosActivos(db, movilId)
-    .filter((d) => orden.includes(d.estado))
-    .sort((a, b) => Number(b.id === primero) - Number(a.id === primero) || orden.indexOf(a.estado) - orden.indexOf(b.estado))
-    .flatMap((d): Parada[] => {
-      const recogida = { id: `${d.id}-r`, domicilio: d, tipo: 'recogida' as const, punto: d.recogida, lista: true }
-      const entrega = { id: `${d.id}-e`, domicilio: d, tipo: 'entrega' as const, punto: d.entrega, lista: d.estado === 'recogido' }
-      if (d.estado === 'recogido') return [entrega]
-      if (d.estado === 'devolucion_en_curso') return [{ ...recogida, tipo: 'devolucion' }]
-      return [recogida, entrega]
-    })
+/** Todo lo que el móvil tiene por hacer, sin ordenar. */
+export function paradasPendientes(db: Db, movilId: string): Parada[] {
+  return serviciosActivos(db, movilId).flatMap((d): Parada[] => {
+    const recogida = { id: `${d.id}-r`, domicilio: d, tipo: 'recogida' as const, punto: d.recogida, lista: true }
+    const entrega = { id: `${d.id}-e`, domicilio: d, tipo: 'entrega' as const, punto: d.entrega, lista: d.estado === 'recogido' }
+    if (d.estado === 'recogido') return [entrega]
+    if (d.estado === 'devolucion_en_curso') return [{ ...recogida, tipo: 'devolucion' }]
+    return d.estado === 'asignado' ? [recogida, entrega] : []
+  })
 }
+const escalas = (lista: Parada[]): Escala[] => lista.map((p) => ({ id: p.id, lat: p.punto.lat, lng: p.punto.lng, despuesDe: p.tipo === 'entrega' ? `${p.domicilio.id}-r` : undefined }))
+/** Paradas en el orden más corto desde donde está el móvil. `primera` es la que la persona decidió atender antes. */
+export function paradas(db: Db, movilId: string, primera?: string | null): Parada[] {
+  const lista = paradasPendientes(db, movilId)
+  return ordenar(escalas(lista), db.moviles.find((m) => m.id === movilId)?.ubicacion, primera).ids.map((id) => lista.find((p) => p.id === id)!)
+}
+/** Paradas seguidas en un mismo sitio: se atienden de una vez. */
+export function porSitio(lista: Parada[]): Parada[][] {
+  const sitios: Parada[][] = []
+  for (const p of lista) {
+    const ultimo = sitios.at(-1)
+    if (ultimo && mismoSitio(ultimo[0].punto, p.punto)) ultimo.push(p)
+    else sitios.push([p])
+  }
+  return sitios
+}
+/** Kilómetros que suma un servicio a lo que el móvil ya lleva. Null si no lleva nada o no comparte su ubicación. */
+export function desvioKm(db: Db, movilId: string, s: ResumenServicio): number | null {
+  const desde = db.moviles.find((m) => m.id === movilId)?.ubicacion
+  const actuales = escalas(paradasPendientes(db, movilId))
+  if (!desde || !actuales.length) return null
+  const con = ordenar([...actuales, { id: 'nueva-r', lat: s.recogida.lat, lng: s.recogida.lng }, { id: 'nueva-e', lat: s.destino.lat, lng: s.destino.lng, despuesDe: 'nueva-r' }], desde)
+  return Math.max(0, con.km - ordenar(actuales, desde).km)
+}
+
+/** Centro de una cuadrícula de unos 550 m: dice hacia dónde es la entrega sin revelar la dirección (RF09, RO11). */
+export const sector = (p: { lat: number; lng: number }) => ({ lat: Math.floor(p.lat * 200 + 0.5) / 200, lng: Math.floor(p.lng * 200 + 0.5) / 200 })
+/** Cubre toda la cuadrícula: la entrega siempre queda dentro. */
+export const RADIO_SECTOR_KM = 0.4
 
 export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
   if (u.rol !== 'movil' || u.estado !== 'aprobada') return []
@@ -148,7 +174,11 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
       id: d.id,
       codigo: d.codigo,
       zona: `${zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'} → ${nombreZona(db, d.zonaId)}`,
-      distanciaKm: distanciaKm(d.recogida, d.entrega),
+      negocio: nombreEmprendimiento(db, d.emprendimientoId),
+      recogida: d.recogida,
+      destino: { zona: nombreZona(db, d.zonaId), ...sector(d.entrega) },
+      // Hasta el sector, no hasta la puerta: la distancia exacta permitiría deducirla.
+      distanciaKm: Math.floor(distanciaKm(d.recogida, sector(d.entrega)) * 10 + 0.5) / 10,
       aRecogidaKm: ubicacion ? Math.round(distanciaKm(ubicacion, d.recogida) * 10) / 10 : null,
       tarifa: tarifa(d) ?? 0,
       ofertado: db.ofertas.some((o) => o.domicilioId === d.id && o.movilId === u.id),

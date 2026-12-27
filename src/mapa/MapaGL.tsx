@@ -48,6 +48,7 @@ function pintar(b: HTMLButtonElement, n: Nodo, elegido: boolean) {
   else if (n.tipo === 'recogida') cuerpo.innerHTML = TIENDA
   else if (n.tipo === 'entrega') cuerpo.innerHTML = CAJA
   else if (n.numero !== undefined) cuerpo.textContent = String(n.numero)
+  if (n.colores) cuerpo.style.background = n.colores.length > 1 ? `linear-gradient(90deg, ${n.colores.map((c, i, a) => `${c} ${(i / a.length) * 100}% ${((i + 1) / a.length) * 100}%`).join(', ')})` : n.colores[0]
   const hijos: HTMLElement[] = [cuerpo]
   if (n.rumbo !== undefined) {
     const r = previo ?? document.createElement('span')
@@ -204,7 +205,7 @@ export default function MapaGL({
     const presentes = new Set(nodos.map((n) => n.id))
     lista.forEach((v, id) => { if (!presentes.has(id)) { cancelAnimationFrame(v.cuadro ?? 0); v.marcador.remove(); lista.delete(id) } })
     for (const n of nodos) {
-      const firma = JSON.stringify([n.tipo, n.estado, n.rumbo, n.rotulo, n.texto, n.numero, n.siguiente, n.id === elegido])
+      const firma = JSON.stringify([n.tipo, n.estado, n.rumbo, n.rotulo, n.texto, n.numero, n.siguiente, n.colores, n.id === elegido])
       let v = lista.get(n.id)
       if (!v) {
         const boton = document.createElement('button')

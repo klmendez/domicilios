@@ -1,7 +1,7 @@
 // Ubicación del móvil: real con watchPosition mientras la app está visible, o un recorrido
 // simulado para la demo que siempre se guarda marcado como simulado.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { paradas, serviciosActivos } from '../../dominio/consultas'
+import { paradas, paradasPendientes, serviciosActivos, type Parada } from '../../dominio/consultas'
 import { despachar } from '../../datos/almacen'
 import { useCuenta } from '../../datos/sesion'
 import { avanzar, type Coordenada } from '../../mapa/geometria'
@@ -14,7 +14,11 @@ const PASO_KM = 0.07
 /** Unos 9 km/h: por encima, la persona va en marcha. */
 const EN_MARCHA = 2.5
 
-interface Gps { modo: ModoGps; setModo: (m: ModoGps) => void; error: string; permitido: boolean; enMarcha: boolean; primero: string | null; setPrimero: (id: string) => void }
+interface Gps { modo: ModoGps; setModo: (m: ModoGps) => void; error: string; permitido: boolean; enMarcha: boolean
+  /** Paradas en el orden de trabajo. */
+  lista: Parada[]
+  /** Atiende primero la parada con ese id. */
+  setPrimero: (id: string) => void }
 const Contexto = createContext<Gps>(null!)
 export const useGps = () => useContext(Contexto)
 
@@ -27,8 +31,14 @@ export function ProveedorGps({ children }: { children: ReactNode }) {
   const m = db.moviles.find((x) => x.id === usuario.id)!
   // RO06: solo se comparte disponible o en servicio.
   const permitido = m.disponible || serviciosActivos(db, usuario.id).length > 0
-  const estado = useRef({ m, enLinea, parada: paradas(db, usuario.id, primero)[0] })
-  estado.current = { m, enLinea, parada: paradas(db, usuario.id, primero)[0] }
+  // El orden se calcula al cambiar las paradas, no con cada posición: la próxima no debe saltar mientras se va hacia ella.
+  const pendientes = paradasPendientes(db, usuario.id)
+  const firma = `${pendientes.map((p) => p.id + p.tipo).join()}|${primero}|${!!m.ubicacion}`
+  const orden = useRef({ firma: '', ids: [] as string[] })
+  if (orden.current.firma !== firma) orden.current = { firma, ids: paradas(db, usuario.id, primero).map((p) => p.id) }
+  const lista = orden.current.ids.map((id) => pendientes.find((p) => p.id === id)!)
+  const estado = useRef({ m, enLinea, parada: lista[0] as Parada | undefined })
+  estado.current = { m, enLinea, parada: lista[0] }
 
   useEffect(() => {
     setEnMarcha(false)
@@ -82,5 +92,5 @@ export function ProveedorGps({ children }: { children: ReactNode }) {
     return () => { clearTimeout(espera); navigator.geolocation.clearWatch(w) }
   }, [modo, permitido, usuario.id])
 
-  return <Contexto.Provider value={{ modo, setModo, error, permitido, enMarcha, primero, setPrimero }}>{children}</Contexto.Provider>
+  return <Contexto.Provider value={{ modo, setModo, error, permitido, enMarcha, lista, setPrimero }}>{children}</Contexto.Provider>
 }

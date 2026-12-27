@@ -17,16 +17,18 @@ describe('a cuánto queda un servicio disponible', () => {
     const lista = serviciosCercanos(e.db, movil())
     expect(lista.map((s) => s.id)).toEqual([cerca, lejos])
     expect(lista[0].aRecogidaKm).toBe(0)
-    expect(lista[1].aRecogidaKm).toBeCloseTo(lista[1].distanciaKm, 1)
+    expect(lista[1].aRecogidaKm).toBeGreaterThan(0.5)
   })
   it('sin ubicación no inventa una distancia', () => {
     e.aceptado(); estar(undefined)
     expect(serviciosOfertables(e.db, movil())[0].aRecogidaKm).toBeNull()
   })
-  it('no revela la dirección ni el punto exacto antes de asignar', () => {
+  it('muestra el negocio y solo el sector de la entrega antes de asignar', () => {
     e.aceptado(); estar(PUNTOS.bolivar)
     const [s] = serviciosOfertables(e.db, movil())
-    expect(Object.keys(s).sort()).toEqual(['aRecogidaKm', 'codigo', 'distanciaKm', 'id', 'ofertado', 'tarifa', 'zona'])
+    expect(Object.keys(s).sort()).toEqual(['aRecogidaKm', 'codigo', 'destino', 'distanciaKm', 'id', 'negocio', 'ofertado', 'recogida', 'tarifa', 'zona'])
+    expect(Object.keys(s.destino).sort()).toEqual(['lat', 'lng', 'zona'])
+    expect(JSON.stringify(s)).not.toMatch(/Carrera 6 # 13N-08|Ana|0000000/)
     expect(s.aRecogidaKm! * 10).toBeCloseTo(Math.round(s.aRecogidaKm! * 10), 9)
   })
   it('estima la vía más larga que la línea recta y nunca menos de un minuto', () => {

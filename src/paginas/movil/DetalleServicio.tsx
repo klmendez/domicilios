@@ -1,7 +1,7 @@
 import { ListChecks, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, historialMovil, paradas, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
+import { ESTADOS_CERRADOS, historialMovil, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
 import type { Domicilio, Medio, MotivoNovedad, Prueba } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
@@ -12,6 +12,7 @@ import { MEDIOS, MOTIVOS, pesos } from '../../ui/formato'
 import { Acciones, Exito, Pantalla } from '../../ui/pantalla'
 import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
+import { Pedido, coloresPedidos } from '../../ui/pedido'
 import { useGps } from './gps'
 import { AvisoMarcha, VERBO, comoLlegar, useFalta } from './piezas'
 
@@ -21,13 +22,13 @@ export const DetalleServicio = () => <Routes><Route path=":id/*" element={<Busca
 function Buscar() {
   const { id } = useParams()
   const { db, usuario } = useCuenta()
-  const { primero } = useGps()
+  const { lista } = useGps()
   const d = serviciosActivos(db, usuario.id).find((x) => x.id === id)
   if (d) return <Pasos d={d} />
   // El acceso termina con el servicio: solo se confirma el cierre, sin datos del pedido.
   const cerrado = historialMovil(db, usuario.id).find((x) => x.domicilioId === id && ESTADOS_CERRADOS.includes(x.estado))
   if (!cerrado) return <PantallaEstado icono={PackageX} titulo="Servicio no disponible" accion={<Link to="/servicios" className={claseBoton()}>Ver mis servicios</Link>}>Terminó o ya no está asignado a ti.</PantallaEstado>
-  const sigue = paradas(db, usuario.id, primero)[0]
+  const sigue = lista[0]
   return (
     <Pantalla titulo={cerrado.codigo} volver="/" pie={<Acciones><Link to={sigue ? `/domicilio/${sigue.domicilio.id}` : '/'} className={claseBoton()}>{sigue ? `Seguir: ${VERBO[sigue.tipo].toLowerCase()} ${sigue.domicilio.codigo}` : 'Volver al inicio'}</Link></Acciones>}>
       <Exito titulo={cerrado.estado === 'entregado' ? 'Entrega registrada' : 'Servicio terminado'}>{cerrado.recaudado > 0 ? `Recaudaste ${pesos(cerrado.recaudado)}.` : `${cerrado.codigo} ya no está en tu lista.`}</Exito>
@@ -62,7 +63,7 @@ function useNegocio(d: Domicilio) {
 
 /** Solo lo del punto al que va ahora: recoger, entregar o devolver. */
 function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
-  const { db } = useCuenta()
+  const { db, usuario } = useCuenta()
   const { enMarcha } = useGps()
   const escritorio = useEscritorio()
   const { marcas, rutas, movil } = useMapaServicio(d)
@@ -84,7 +85,7 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
       <Progreso estado={d.estado} corto />
       {enCola ? <Nota tono="ambar">Guardaste un cambio sin conexión. Se enviará al volver la señal.</Nota> : d.estado === 'novedad' && <Nota tono="ambar">La central está revisando la novedad. Espera su decisión.</Nota>}
       <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1"><p className="text-sm text-suave">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{falta && <p className="text-sm font-semibold text-azul">A {falta}</p>}{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
+        <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-sm text-suave"><Pedido codigo={d.codigo.replace('DOM-', '')} color={coloresPedidos(db, usuario.id)[d.id]} /><span className="truncate">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : 'Recoge en'} {persona.nombre}</span></p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{falta && <p className="text-sm font-semibold text-azul">A {falta}</p>}{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
         <Llamar n={persona.telefono} a={persona.nombre} />
       </div>
       {d.estado !== 'devolucion_en_curso' && <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">Cobrar al destinatario</span><span className={`importe text-2xl ${saldo ? '' : 'text-verde-texto'}`}>{pesos(saldo)}</span></div>}

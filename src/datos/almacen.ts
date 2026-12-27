@@ -154,6 +154,7 @@ export async function iniciar() {
 }
 
 export async function restablecerDemo() {
+  localStorage.removeItem('domi-pasados')
   await Promise.all([set('db', crearSemilla(Date.now()), tienda), set('cola', [], tienda)])
   await recargar()
   canal.postMessage('cambio')

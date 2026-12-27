@@ -124,13 +124,18 @@ class Transaccion {
     this.cargo({ emprendimientoId, domicilioId, concepto, deudor: 'emprendimiento', acreedor: 'central', importe, periodo })
     this.movimiento({ contraparte: 'emprendimiento', contraparteId: emprendimientoId, concepto: texto, importe, domicilioId })
   }
+  /** Quien se ofreció y no lo lleva se entera: no debe quedarse esperando. */
+  soltarOfertas(d: Domicilio, texto: string, menos?: string) {
+    for (const o of this.db.ofertas) if (o.domicilioId === d.id && o.movilId !== menos) this.avisar(o.movilId, texto)
+    this.db.ofertas = this.db.ofertas.filter((o) => o.domicilioId !== d.id)
+  }
   cerrarAsignacion(d: Domicilio) {
     const a = asignacionVigente(this.db, d.id)
     if (a) a.cerrada = this.ahora
   }
   cerrar(d: Domicilio) {
     this.cerrarAsignacion(d)
-    this.db.ofertas = this.db.ofertas.filter((o) => o.domicilioId !== d.id)
+    this.soltarOfertas(d, `${d.codigo} ya no está disponible.`)
     d.cerrado = this.ahora
     // El enlace deja de servir poco después de terminar el servicio.
     if (d.seguimiento) d.seguimiento.vence = Math.min(d.seguimiento.vence, this.ahora + 2 * HORA)
@@ -329,7 +334,7 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     // RO03: cambiar el precio tras la aceptación exige una nueva autorización.
     if (d.estado === 'aceptado') t.anularCargos(d, (c) => c.concepto === 'domicilio')
     t.pasar(d, ['solicitado', 'cotizado', 'rechazado', 'aceptado'], 'cotizado')
-    t.db.ofertas = t.db.ofertas.filter((o) => o.domicilioId !== d.id)
+    t.soltarOfertas(d, `${d.codigo} ya no está disponible.`)
     const version = d.cotizaciones.length + 1
     d.cotizaciones.push({
       version, importe, creada: t.ahora, autorId: u.id, vence: t.ahora + t.db.configuracion.vigenciaCotizacionMin * 60_000,
@@ -400,7 +405,7 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     // Una devolución sigue siendo devolución aunque cambie de móvil.
     if (d.estado !== 'devolucion_en_curso') t.pasar(d, previa ? ['asignado', 'recogido'] : ['aceptado'], 'asignado')
     t.db.asignaciones.push({ id: t.ctx.nuevoId(), domicilioId: d.id, movilId, fecha: t.ahora })
-    t.db.ofertas = t.db.ofertas.filter((o) => o.domicilioId !== d.id)
+    t.soltarOfertas(d, `${d.codigo} quedó con otro móvil.`, movilId)
     t.evento(d, previa ? 'Reasignado' : 'Asignado', `${nombreMovil(t.db, movilId)}${previa ? ` · ${motivo.trim()}` : ''}`)
     t.auditar('Asignación', `${d.codigo} → ${nombreMovil(t.db, movilId)}${previa ? ` (antes ${nombreMovil(t.db, previa.movilId)}: ${motivo.trim()})` : ''}`)
     t.avisar(movilId, `Te asignaron ${d.codigo}.`, d.id)

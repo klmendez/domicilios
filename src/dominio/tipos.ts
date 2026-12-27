@@ -294,6 +294,10 @@ export interface ResumenServicio {
   id: string
   codigo: string
   zona: string
+  negocio: string
+  recogida: Punto
+  /** Solo la zona y un punto aproximado: la dirección aparece al asignarse. */
+  destino: { zona: string; lat: number; lng: number }
   distanciaKm: number
   /** De la última ubicación del móvil a la recogida, en línea recta y a 100 m. Null si no la comparte. */
   aRecogidaKm: number | null

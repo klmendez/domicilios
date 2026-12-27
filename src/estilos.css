@@ -156,7 +156,7 @@
 .marcador[data-tipo='entrega'] .marcador-cuerpo { width: 34px; height: 34px; border-radius: 999px 999px 4px 999px; rotate: 45deg; margin-bottom: 7px; transform-origin: 85% 85%; }
 .marcador[data-tipo='entrega'] .marcador-cuerpo > svg { rotate: -45deg; }
 .marcador[data-tipo='parada'] { --tono: var(--color-noche); font-weight: 700; font-size: 14px; }
-.marcador[data-tipo='parada'][data-siguiente] { --tono: var(--color-naranja); --sobre: var(--color-noche); }
+.marcador[data-tipo='parada'][data-siguiente] .marcador-cuerpo { width: 40px; height: 40px; box-shadow: 0 0 0 4px var(--color-naranja), 0 4px 10px rgb(16 24 40 / 0.2); }
 .marcador[data-tipo='grupo'] { --tono: var(--color-noche); font-weight: 700; font-size: 14px; }
 .marcador[data-tipo='grupo'] .marcador-cuerpo { width: 42px; height: 42px; box-shadow: 0 0 0 6px rgb(14 36 80 / 0.18); }
 .marcador[data-tipo='yo'] { --tono: var(--color-vivo); }

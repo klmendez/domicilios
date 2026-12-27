@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, CircleX, CloudOff, Hourglass, X, type LucideIcon } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, CircleX, CloudOff, Hourglass, Info, X, type LucideIcon } from 'lucide-react'
 import { Component, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { bandeja } from '../dominio/consultas'
@@ -139,7 +139,7 @@ export function Mensajes() {
       <div className="grid gap-2">
         {avisos.map((a) => (
           <div key={a.id} role={a.tono === 'error' ? 'alert' : 'status'} className="pointer-events-auto flex animate-sube items-center gap-3 rounded-md border border-borde bg-white py-1 pl-3 pr-1 text-sm font-medium shadow-flota">
-            {a.tono === 'error' ? <CircleX size={22} className="shrink-0 text-rojo" aria-hidden /> : (
+            {a.tono === 'error' ? <CircleX size={22} className="shrink-0 text-rojo" aria-hidden /> : a.tono === 'info' ? <Info size={22} className="shrink-0 text-azul" aria-hidden /> : (
               <svg viewBox="0 0 24 24" className="size-7 shrink-0" aria-hidden fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="12" fill="#16a34a" stroke="none" /><path pathLength="1" className="trazo" d="m7 12.5 3.4 3.4L17.2 9" /></svg>
             )}
             <span className="flex-1">{a.texto}</span>

@@ -49,14 +49,15 @@ describe('marcadores', () => {
 })
 
 describe('orden de paradas', () => {
-  it('entrega primero lo que ya lleva y respeta la elección del móvil', () => {
+  it('junta las entregas de un mismo sitio y respeta la elección del móvil', () => {
     const e = new Escenario()
     const a = e.aceptado()
     e.asignar(a)
     const b = e.recogido()
     const lista = (p?: string) => paradas(e.db, 'm-012', p).map((x) => `${x.domicilio.id === a ? 'a' : 'b'}-${x.tipo}`)
-    expect(lista()).toEqual(['b-entrega', 'a-recogida', 'a-entrega'])
-    expect(lista(a)).toEqual(['a-recogida', 'a-entrega', 'b-entrega'])
+    expect(lista()[0]).toBe('a-recogida')
+    expect(lista().slice(1).sort()).toEqual(['a-entrega', 'b-entrega'])
+    expect(lista(`${b}-e`)).toEqual(['b-entrega', 'a-recogida', 'a-entrega'])
     e.hacer('m-012', 'reportarNovedad', { domicilioId: b, motivo: 'otro', detalle: 'x' })
     expect(lista()).toEqual(['a-recogida', 'a-entrega'])
   })

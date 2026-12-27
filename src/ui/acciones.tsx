@@ -114,7 +114,7 @@ function Asignar({ d, alCerrar }: PropsAccion) {
         <Paginas items={lista} alto={5} etiqueta="Móviles" icono={ICONO.moviles} vacio="No hay otros móviles aprobados." llave={(x) => x.m.id}>
           {(x) => (
             <button type="button" disabled={!!x.impedimento} onClick={() => setElegido(x.m.id)} aria-label={`Elegir Móvil ${x.m.codigo}`} className="flex w-full items-center gap-3 text-left transition-colors enabled:hover:bg-azul-claro">
-              <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-semibold">Móvil {x.m.codigo} <EstadoDeMovil de={estadoMovil(db, x.m, ahora)} activos={x.activos} />{x.oferto && <Insignia tono="verde">Ofertó</Insignia>}</span>
+              <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-semibold">Móvil {x.m.codigo} <EstadoDeMovil de={estadoMovil(db, x.m, ahora)} activos={x.activos} />{x.oferto && <Insignia tono="verde">Se ofrece</Insignia>}</span>
                 <span className={`text-sm leading-4.5 text-suave ${x.impedimento ? 'block truncate' : 'line-clamp-2'}`}>{datos(x)}</span>{x.impedimento && <span className="block text-sm font-medium text-rojo-texto">{x.impedimento}</span>}</span>
               {!x.impedimento && <ChevronRight size={20} aria-hidden className="shrink-0 text-suave" />}
             </button>

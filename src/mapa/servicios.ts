@@ -37,6 +37,17 @@ export function useRutasServicios(lista: { d: Domicilio; ubicacion?: Ubicacion |
   return { rutas, recorridos }
 }
 
+export const VERBO = { recogida: 'Recoger', entrega: 'Entregar', devolucion: 'Devolver' }
+export const numeroDe = (codigo: string) => codigo.replace('DOM-', '')
+/** Un marcador por sitio, con el color de cada pedido que se atiende allí. */
+export function marcasSitios(sitios: Parada[][], colores: Record<string, string>): Marca[] {
+  return sitios.map((s, i) => ({
+    id: s[0].id, tipo: 'parada', numero: i + 1, siguiente: i === 0, colores: [...new Set(s.map((p) => colores[p.domicilio.id]))], lat: s[0].punto.lat, lng: s[0].punto.lng,
+    rotulo: s.map((p) => `${VERBO[p.tipo]} ${numeroDe(p.domicilio.codigo)}`).join(' y ').replace(/ y (.)/g, (_, l: string) => ` y ${l.toLowerCase()}`),
+    texto: `Parada ${i + 1}: ${s.map((p) => `${VERBO[p.tipo].toLowerCase()} ${p.domicilio.codigo}`).join(' y ')}`,
+  }))
+}
+
 export const marcaPunto = (id: string, tipo: 'recogida' | 'entrega', p: Punto): Marca =>
   ({ id, tipo, lat: p.lat, lng: p.lng, texto: `${tipo === 'recogida' ? 'Recogida' : 'Entrega'}: ${p.direccion}` })
 

@@ -1,43 +1,41 @@
 import { ArrowUp, ListOrdered } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { paradas, saldoDestinatario } from '../../dominio/consultas'
+import { porSitio, saldoDestinatario } from '../../dominio/consultas'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
-import { useRutaParadas } from '../../mapa/servicios'
+import { marcasSitios, useRutaParadas } from '../../mapa/servicios'
 import { marcaMovil, type Marca } from '../../mapa/tipos'
 import { BotonIcono, Nota, Vacio, claseBoton, useEscritorio } from '../../ui/base'
 import { Cabecera } from '../../ui/cabecera'
 import { hace, pesos } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
-import { Fila, Paginas, Pantalla } from '../../ui/pantalla'
+import { Paginas, Pantalla } from '../../ui/pantalla'
 import { useGps } from './gps'
-import { AvisoMarcha, ProximaParada, VERBO } from './piezas'
+import { coloresPedidos } from '../../ui/pedido'
+import { AvisoMarcha, ProximaParada, Tareas, VERBO } from './piezas'
 
 function useRuta() {
   const { db, usuario, ahora } = useCuenta()
-  const { primero } = useGps()
+  const { lista } = useGps()
+  const sitios = porSitio(lista)
   const m = db.moviles.find((x) => x.id === usuario.id)!
-  const lista = paradas(db, usuario.id, primero)
-  const { rutas, inmediato } = useRutaParadas(lista, m.ubicacion)
+  const { rutas, inmediato } = useRutaParadas(sitios.map((s) => s[0]), m.ubicacion)
   const yo = marcaMovil(db, m, ahora)
-  const marcas: Marca[] = [
-    ...(yo ? [yo] : []),
-    ...lista.map((p, i): Marca => ({ id: p.id, tipo: 'parada', numero: i + 1, siguiente: i === 0, lat: p.punto.lat, lng: p.punto.lng, rotulo: `${VERBO[p.tipo]} ${p.domicilio.codigo.replace('DOM-', '')}`, texto: `Parada ${i + 1}: ${VERBO[p.tipo].toLowerCase()} ${p.domicilio.codigo}` })),
-  ]
-  return { m, lista, rutas, inmediato, yo, marcas, ahora }
+  const marcas: Marca[] = [...(yo ? [yo] : []), ...marcasSitios(sitios, coloresPedidos(db, usuario.id))]
+  return { m, sitios, rutas, inmediato, yo, marcas, ahora }
 }
 
 /** El mapa casi completo y abajo solo la próxima parada. */
 export function Ruta() {
-  const { m, lista, rutas, inmediato, yo, marcas, ahora } = useRuta()
+  const { m, sitios, rutas, inmediato, yo, marcas, ahora } = useRuta()
   const { enMarcha, modo } = useGps()
   const escritorio = useEscritorio()
-  const mapa = <Mapa etiqueta="Tu ruta" className="absolute! inset-0" marcas={marcas} rutas={rutas} seguible={m.id} encuadre={lista.map((p) => p.id).join()} />
+  const mapa = <Mapa etiqueta="Tu ruta" className="absolute! inset-0" marcas={marcas} rutas={rutas} seguible={m.id} encuadre={sitios.flat().map((p) => p.id).join()} />
   const panel = (
     <div className="grid gap-3">
       {enMarcha && <AvisoMarcha />}
-      {lista[0] ? <ProximaParada p={lista[0]} /> : <Vacio icono={ICONO.recorridos} accion={<Link to="/disponibles" className={claseBoton()}>Ver servicios disponibles</Link>}>Sin paradas por ahora.</Vacio>}
-      {inmediato === 'sin' && lista.length > 0 && <Nota tono="ambar">El recorrido no está disponible ahora. Las paradas sí están en su lugar.</Nota>}
+      {sitios[0] ? <ProximaParada sitio={sitios[0]} /> : <Vacio icono={ICONO.recorridos} accion={<Link to="/disponibles" className={claseBoton()}>Ver servicios disponibles</Link>}>Sin paradas por ahora.</Vacio>}
+      {inmediato === 'sin' && sitios.length > 0 && <Nota tono="ambar">El recorrido no está disponible ahora. Las paradas sí están en su lugar.</Nota>}
       {yo?.estado === 'desactualizado' && <Nota tono="ambar">Tu última ubicación es de {hace(m.ubicacion!.capturada, ahora)}.{modo === 'apagado' && <> <Link to="/disponibilidad" className="font-semibold underline underline-offset-4">Compartir ubicación</Link></>}</Nota>}
     </div>
   )
@@ -46,7 +44,7 @@ export function Ruta() {
   )
   return (
     <Pantalla titulo="Ruta">
-      <div className="relative -mx-4 -mt-3 min-h-44 grow basis-0">{mapa}{lista.length > 1 && <Link to="/ruta/paradas" className={`${claseBoton('secundario')} absolute! left-3 top-3 z-10 shadow-flota`}><ListOrdered size={18} aria-hidden />{lista.length} paradas</Link>}</div>
+      <div className="relative -mx-4 -mt-3 min-h-44 grow basis-0">{mapa}{sitios.length > 1 && <Link to="/ruta/paradas" className={`${claseBoton('secundario')} absolute! left-3 top-3 z-10 shadow-flota`}><ListOrdered size={18} aria-hidden />{sitios.length} paradas</Link>}</div>
       {panel}
     </Pantalla>
   )
@@ -54,21 +52,27 @@ export function Ruta() {
 
 function ListaParadas() {
   const { db } = useCuenta()
-  const { lista } = useRuta()
-  const { setPrimero, enMarcha } = useGps()
+  const { lista, setPrimero, enMarcha } = useGps()
+  const sitios = porSitio(lista)
   return (
-    <Paginas items={lista} etiqueta="Paradas" icono={ICONO.recorridos} vacio="Sin paradas por ahora." llave={(p) => p.id}>
-      {(p) => {
-        const i = lista.indexOf(p)
+    <Paginas items={sitios} alto={5} etiqueta="Paradas" icono={ICONO.recorridos} vacio="Sin paradas por ahora." llave={(s) => s[0].id}>
+      {(s) => {
+        const i = sitios.indexOf(s)
+        const cobro = s.filter((p) => p.tipo === 'entrega').reduce((t, p) => t + saldoDestinatario(db, p.domicilio.id), 0)
+        // Solo se adelanta lo que ya se puede hacer: no se entrega lo que falta recoger.
+        const adelantar = i > 0 && s.find((p) => p.lista)
         return (
-          <div className="flex items-center gap-1">
-            <Fila a={`/domicilio/${p.domicilio.id}`} antes={<span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${i ? 'bg-azul-claro text-azul' : 'bg-naranja text-noche'}`}>{i + 1}</span>}
-              titulo={`${VERBO[p.tipo]} ${p.domicilio.codigo}`} detalle={p.punto.direccion} despues={p.tipo === 'entrega' && <span className="font-semibold tabular-nums">{pesos(saldoDestinatario(db, p.domicilio.id))}</span>} />
-            {p.lista && p.domicilio.id !== lista[0].domicilio.id && <BotonIcono icono={ArrowUp} disabled={enMarcha} onClick={() => setPrimero(p.domicilio.id)} texto={`Ir primero a ${VERBO[p.tipo].toLowerCase()} ${p.domicilio.codigo}`} className="text-azul" />}
+          <div className="flex items-center gap-2">
+            <Link to={`/domicilio/${s[0].domicilio.id}`} className="flex min-w-0 flex-1 items-center gap-3 self-stretch focus-visible:-outline-offset-2">
+              <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${i ? 'bg-azul-claro text-azul' : 'bg-naranja text-noche'}`}>{i + 1}</span>
+              <span className="grid min-w-0 flex-1 gap-1"><Tareas sitio={s} /><span className="truncate text-sm text-suave">{s[0].punto.direccion}</span></span>
+              {cobro > 0 && <span className="shrink-0 text-right"><span className="block font-semibold tabular-nums">{pesos(cobro)}</span><span className="block text-xs text-suave">cobras</span></span>}
+            </Link>
+            {adelantar && <BotonIcono icono={ArrowUp} disabled={enMarcha} onClick={() => setPrimero(adelantar.id)} texto={`Ir primero a ${VERBO[adelantar.tipo].toLowerCase()} ${adelantar.domicilio.codigo}`} className="-mr-2 text-azul" />}
           </div>
         )
       }}
     </Paginas>
   )
 }
-export const Paradas = () => <Pantalla titulo="Orden de paradas" volver="/ruta"><p className="text-sm text-suave">Toca la flecha para atender una parada primero.</p><ListaParadas /></Pantalla>
+export const Paradas = () => <Pantalla titulo="Orden de paradas" volver="/ruta"><p className="text-sm text-suave">Es el orden más corto. Toca la flecha para atender una primero.</p><ListaParadas /></Pantalla>

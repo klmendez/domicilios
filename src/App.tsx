@@ -26,6 +26,7 @@ import { Cuentas, PlanComercial } from './paginas/emprendimiento/Cuentas'
 import { Lugares } from './paginas/emprendimiento/Lugares'
 import { ProveedorGps } from './paginas/movil/gps'
 import { Inicio as InicioM, PantallaDisponibilidad } from './paginas/movil/Inicio'
+import { AlertaSolicitudes } from './paginas/movil/Solicitud'
 import { Disponible, Servicios } from './paginas/movil/Servicios'
 import { Paradas, Ruta } from './paginas/movil/Ruta'
 import { CuentaMovil, EntregarDinero } from './paginas/movil/CuentaMovil'
@@ -65,6 +66,7 @@ function Domiciliario({ activos }: { activos: number }) {
   ]
   return (
     <ProveedorGps>
+      <AlertaSolicitudes />
       <Armazon enlaces={enlaces} abajo={enlaces}>
         <Routes>
           <Route index element={<InicioM />} />
