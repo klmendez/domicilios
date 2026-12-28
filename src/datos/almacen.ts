@@ -191,7 +191,7 @@ async function enviar(comando: Comando, actorId: string | null): Promise<string 
 }
 
 /** Acciones del móvil que se pueden guardar y enviar al volver la señal (RO10). */
-const ENCOLABLES: TipoComando[] = ['recoger', 'entregar', 'reportarNovedad', 'confirmarDevolucion', 'enviarNota']
+const ENCOLABLES: TipoComando[] = ['completarEntrega', 'recoger', 'entregar', 'reportarNovedad', 'confirmarDevolucion', 'enviarNota']
 
 export async function despachar<K extends TipoComando>(
   actorId: string | null, tipo: K, datos: Comandos[K],

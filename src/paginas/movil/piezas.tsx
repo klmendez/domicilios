@@ -1,6 +1,6 @@
 import { MapPinned, Navigation, Route, Satellite, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { cobroAlRecoger, compraPorRegistrar, distanciaKm, saldoDestinatario, ubicacionVigente, type Parada } from '../../dominio/consultas'
+import { cobroAlRecoger, compraPorRegistrar, distanciaKm, saldoDestinatario, sinDestino, ubicacionVigente, type Parada } from '../../dominio/consultas'
 import { conServidor } from '../../datos/servidor'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Interruptor, Nota, Opciones, claseBoton } from '../../ui/base'
@@ -110,7 +110,7 @@ export function ProximaParada({ sitio, total }: { sitio: Parada[]; total?: numbe
         {(p.tipo === 'entrega' || cobro > 0 || compra) && <p className="shrink-0 text-right"><span className="importe block text-2xl leading-8">{pesos(compra ? d.valorProducto : cobro)}</span><span className="text-xs font-medium text-suave">{compra ? 'máximo a gastar' : cobro ? 'por cobrar' : 'ya está pago'}</span></p>}
       </div>
       <div className="mt-3 flex gap-2">
-        {enMarcha ? <Boton disabled className="min-h-12 grow">Detén el vehículo</Boton> : <Link to={`/domicilio/${d.id}/${p.tipo === 'recogida' ? 'recoger' : p.tipo === 'entrega' ? (cobro ? 'entregar/cobro' : 'entregar/prueba') : 'devolver'}`} className={`${claseBoton()} min-h-12 grow lg:min-h-11`}>{compra ? 'Registrar la compra' : p.tipo === 'recogida' ? 'Confirmar recogida' : p.tipo === 'entrega' ? 'Registrar entrega' : 'Confirmar devolución'}</Link>}
+        {enMarcha ? <Boton disabled className="min-h-12 grow">Detén el vehículo</Boton> : <Link to={`/domicilio/${d.id}/${sinDestino(d) ? 'destino' : p.tipo === 'recogida' ? 'recoger' : p.tipo === 'entrega' ? (cobro ? 'entregar/cobro' : 'entregar/prueba') : 'devolver'}`} className={`${claseBoton()} min-h-12 grow lg:min-h-11`}>{compra ? 'Registrar la compra' : sinDestino(d) ? 'Anotar la entrega' : p.tipo === 'recogida' ? 'Confirmar recogida' : p.tipo === 'entrega' ? 'Registrar entrega' : 'Confirmar devolución'}</Link>}
         <a target="_blank" rel="noreferrer" href={comoLlegar(p.punto)} className={`${claseBoton('secundario')} min-h-12 lg:min-h-11`}><Navigation size={18} strokeWidth={1.9} aria-hidden />Navegar</a>
       </div>
     </section>

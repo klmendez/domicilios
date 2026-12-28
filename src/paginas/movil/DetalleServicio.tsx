@@ -1,7 +1,7 @@
 import { ListChecks, Mic, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, cobroAlRecoger, compraPorRegistrar, delEnvio, esInvitado, historialMovil, saldoDestinatario, serviciosActivos } from '../../dominio/consultas'
+import { ESTADOS_CERRADOS, cobroAlRecoger, compraPorRegistrar, delEnvio, esInvitado, historialMovil, saldoDestinatario, serviciosActivos, sinDestino } from '../../dominio/consultas'
 import type { Domicilio, Medio, MotivoNovedad, Prueba } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
@@ -14,6 +14,7 @@ import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
 import { Pedido, coloresPedidos } from '../../ui/pedido'
 import { useGps } from './gps'
+import { Destino } from './Destino'
 import { PantallaNota } from './NotaVoz'
 import { AvisoMarcha, VERBO, comoLlegar, useFalta } from './piezas'
 
@@ -49,7 +50,8 @@ function Pasos({ d }: { d: Domicilio }) {
       <Route index element={<Servicio d={d} enCola={enCola} />} />
       <Route path="datos" element={<DatosServicio d={d} />} />
       <Route path="nota" element={<PantallaNota d={d} />} />
-      <Route path="recoger" element={solo(['asignado'], <Recoger d={d} />)} />
+      <Route path="destino/*" element={solo(['asignado'], d.destino ? <Destino d={d} /> : <Navigate to={`/domicilio/${d.id}`} replace />)} />
+      <Route path="recoger" element={solo(['asignado'], sinDestino(d) ? <Navigate to={`/domicilio/${d.id}/destino`} replace /> : <Recoger d={d} />)} />
       <Route path="entregar/*" element={solo(['recogido'], <Entregar d={d} />)} />
       <Route path="novedad" element={solo(['asignado', 'recogido'], <Novedad d={d} />)} />
       <Route path="devolver" element={solo(['devolucion_en_curso'], <Devolver d={d} />)} />
@@ -76,7 +78,7 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
   const falta = useFalta()(punto)
   const base = `/domicilio/${d.id}`
   const { paquetes, cobro, compra } = useRecogida(d)
-  const accion = ({ asignado: ['recoger', compra ? 'Registrar la compra' : 'Confirmar recogida'], recogido: [saldo ? 'entregar/cobro' : 'entregar/prueba', 'Registrar entrega'], devolucion_en_curso: ['devolver', 'Confirmar devolución'] } as Record<string, [string, string]>)[d.estado]
+  const accion = ({ asignado: sinDestino(d) ? ['destino', 'Anotar la entrega'] : ['recoger', compra ? 'Registrar la compra' : 'Confirmar recogida'], recogido: [saldo ? 'entregar/cobro' : 'entregar/prueba', 'Registrar entrega'], devolucion_en_curso: ['devolver', 'Confirmar devolución'] } as Record<string, [string, string]>)[d.estado]
   const mapa = <Mapa etiqueta="Recorrido del servicio" className="absolute! inset-0" marcas={marcas} rutas={rutas} seguible={movil?.id} />
   const cuerpo = (
     <Pantalla titulo={d.codigo} volver="/servicios" ancho="medio" pie={!enCola && accion && (
@@ -91,7 +93,7 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
         <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-sm text-suave"><Pedido codigo={d.codigo.replace('DOM-', '')} color={coloresPedidos(db, usuario.id)[d.id]} /><span className="truncate">{entrega ? 'Entrega a' : d.estado === 'devolucion_en_curso' ? 'Devuelve a' : compra ? 'Compra para' : paquetes.length > 1 ? `Recoge ${paquetes.length} paquetes en` : 'Recoge en'} {persona.nombre}</span></p><p className="line-clamp-2 text-[1.0625rem] font-bold leading-6">{punto.direccion}</p>{falta && <p className="text-sm font-semibold text-azul">A {falta}</p>}{entrega && d.indicaciones && <p className="line-clamp-2 text-sm">{d.indicaciones}</p>}</div>
         <Llamar n={persona.telefono} a={persona.nombre} />
       </div>
-      {d.estado !== 'devolucion_en_curso' && <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">{d.estado === 'asignado' && cobro ? 'Cobrar al recoger' : 'Cobrar al destinatario'}{compra && <span className="block text-sm">más la compra, hasta {pesos(d.valorProducto)}</span>}</span><span className={`importe text-2xl ${saldo || (d.estado === 'asignado' && cobro) ? '' : 'text-verde-texto'}`}>{pesos(d.estado === 'asignado' && cobro ? cobro : saldo)}</span></div>}
+      {sinDestino(d) ? <Nota>Cuando recojas, pregunta a dónde va y anótalo aquí. El precio sale de la zona.</Nota> : d.estado !== 'devolucion_en_curso' && <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">{d.estado === 'asignado' && cobro ? 'Cobrar al recoger' : 'Cobrar al destinatario'}{compra && <span className="block text-sm">más la compra, hasta {pesos(d.valorProducto)}</span>}</span><span className={`importe text-2xl ${saldo || (d.estado === 'asignado' && cobro) ? '' : 'text-verde-texto'}`}>{pesos(d.estado === 'asignado' && cobro ? cobro : saldo)}</span></div>}
       <div className="flex gap-2 *:flex-1"><a target="_blank" rel="noreferrer" href={comoLlegar(punto)} className={claseBoton('accion')}><Navigation size={18} strokeWidth={1.9} aria-hidden />Cómo llegar</a><Link to={`${base}/datos`} className={claseBoton('secundario')}><ListChecks size={18} strokeWidth={1.9} aria-hidden />Todos los datos</Link></div>
       <Link to={`${base}/nota`} className="flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-azul"><Mic size={18} strokeWidth={1.9} aria-hidden />Nota de voz a la central</Link>
     </Pantalla>
@@ -99,12 +101,14 @@ function Servicio({ d, enCola }: { d: Domicilio; enCola: boolean }) {
   return escritorio ? <div className="flex h-full"><div className="plana w-[30rem] shrink-0 border-r border-borde bg-white">{cuerpo}</div><div className="relative flex-1">{mapa}</div></div> : cuerpo
 }
 function DatosServicio({ d }: { d: Domicilio }) {
+  const { enMarcha } = useGps()
   const negocio = useNegocio(d)
   return (
     <Pantalla titulo={`Datos de ${d.codigo}`} volver={`/domicilio/${d.id}`}>
       <div className="superficie"><Trayecto d={d} recogida={<p className="text-sm text-suave">{negocio.nombre}</p>} entrega={<p className="text-sm text-suave">{d.destinatario.nombre}{d.indicaciones && ` · ${d.indicaciones}`}</p>} /></div>
       <Datos filas={[...(d.tipo ? [['Servicio', SERVICIOS[d.tipo]] as [string, string]] : []), [d.tipo === 'vuelta' ? 'Encargo' : 'Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : [])]} />
-      <div className="lista">{[[negocio.telefono, negocio.nombre], [d.destinatario.telefono, d.destinatario.nombre]].map(([n, a]) => <div key={a} className="flex min-h-16 items-center justify-between gap-3"><p className="min-w-0"><span className="block truncate font-semibold">{a}</span><span className="text-sm text-suave">{n}</span></p><Llamar n={n} a={a} /></div>)}</div>
+      <div className="lista">{[[negocio.telefono, negocio.nombre], ...(sinDestino(d) ? [] : [[d.destinatario.telefono, d.destinatario.nombre]])].map(([n, a]) => <div key={a} className="flex min-h-16 items-center justify-between gap-3"><p className="min-w-0"><span className="block truncate font-semibold">{a}</span><span className="text-sm text-suave">{n}</span></p><Llamar n={n} a={a} /></div>)}</div>
+      {d.destino === 'registrado' && d.estado === 'asignado' && !enMarcha && <Link to={`/domicilio/${d.id}/destino`} className={claseBoton('secundario')}>Corregir la entrega</Link>}
     </Pantalla>
   )
 }

@@ -1,4 +1,4 @@
-import type { Parada } from '../dominio/consultas'
+import { sinDestino, type Parada } from '../dominio/consultas'
 import type { Domicilio, Punto, Ubicacion } from '../dominio/tipos'
 import type { Ruta } from './estilo'
 import { useRecorridos, type EstadoRecorrido } from './rutas'
@@ -22,7 +22,7 @@ export function useRutasServicios(lista: { d: Domicilio; ubicacion?: Ubicacion |
     const origen = ida(d, ubicacion)
     return [
       ...(origen ? [{ id: `${d.id}-ida`, lugares: [origen, d.recogida] }] : []),
-      { id: d.id, lugares: regreso ? [d.entrega, d.recogida] : [d.recogida, d.entrega] },
+      ...(sinDestino(d) ? [] : [{ id: d.id, lugares: regreso ? [d.entrega, d.recogida] : [d.recogida, d.entrega] }]),
     ]
   })
   const recorridos = useRecorridos(tramos)

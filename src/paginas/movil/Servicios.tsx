@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Hourglass } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { impedimentoMovil, saldoDestinatario, serviciosActivos, serviciosCercanos, serviciosOfertables, ubicacionVigente } from '../../dominio/consultas'
+import { impedimentoMovil, saldoDestinatario, serviciosActivos, serviciosCercanos, serviciosOfertables, sinDestino, ubicacionVigente } from '../../dominio/consultas'
 import type { ResumenServicio } from '../../dominio/tipos'
 import { Mapa } from '../../mapa/Mapa'
 import type { Marca } from '../../mapa/tipos'
@@ -28,7 +28,7 @@ export function Servicios({ vista }: { vista: 'asignados' | 'disponibles' }) {
       {vista === 'asignados' ? (
         <Paginas items={activos} alto={4.75} etiqueta="Servicios asignados" icono={ICONO.domicilios} vacio="No tienes servicios asignados." accionVacio={<Link to="/disponibles" className={claseBoton('accion')}>Ver disponibles</Link>} llave={(d) => d.id}>
           {(d) => <Fila a={`/domicilio/${d.id}`} icono={ICONO_ESTADO[d.estado]} tono={TONO_ESTADO[d.estado]} titulo={<span className="flex items-center gap-2"><Pedido codigo={d.codigo} color={colores[d.id]} /><span className="truncate">{ESTADOS[d.estado]}</span></span>} detalle={d.estado === 'recogido' ? d.entrega.direccion : d.recogida.direccion}
-            despues={d.estado !== 'devolucion_en_curso' && <span className="text-right"><span className="importe block text-base">{pesos(saldoDestinatario(db, d.id))}</span><span className="text-xs text-suave">por cobrar</span></span>} />}
+            despues={d.estado !== 'devolucion_en_curso' && !sinDestino(d) && <span className="text-right"><span className="importe block text-base">{pesos(saldoDestinatario(db, d.id))}</span><span className="text-xs text-suave">por cobrar</span></span>} />}
         </Paginas>
       ) : <MapaRecogidas servicios={ofertables} impedimento={impedimento} />}
     </Pantalla>
@@ -86,7 +86,7 @@ function MapaRecogidas({ servicios, impedimento }: { servicios: ResumenServicio[
               <span className="block truncate text-sm text-suave">{s.recogida.direccion}</span>
               <span className="text-xs text-suave">{s.codigo}{s.destinos.length > 1 && ` · ${s.destinos.length} entregas`}{s.aRecogidaKm !== null && vigente && ` · a ${km(s.aRecogidaKm)}`}</span>
             </span>
-            <span className="grid justify-items-end gap-1"><span className="importe">{pesos(s.tarifa)} COP</span>
+            <span className="grid justify-items-end gap-1">{s.sinDestino ? <span className="text-sm font-semibold">Según la zona</span> : <span className="importe">{pesos(s.tarifa)} COP</span>}
               {s.ofertado ? <Insignia tono="verde">Te ofreciste</Insignia> : <span className="text-sm font-semibold text-azul">Ver ruta</span>}</span>
           </Link>)}
         </div>

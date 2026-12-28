@@ -1,5 +1,5 @@
 import type { Db, Domicilio, EstadoDomicilio, Medio, MotivoNovedad, QuienPaga, Receptor, Subrol, TipoServicio, Usuario } from '../dominio/tipos'
-import { categoriaSolicitud, cercania, esInvitado, type EstadoMovil } from '../dominio/consultas'
+import { categoriaSolicitud, cercania, esInvitado, rangoTarifas, type EstadoMovil } from '../dominio/consultas'
 
 export const pesos = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-CO')}`
 /** Cuánto falta para llegar: "2,9 km · unos 7 min". Recibe la distancia en línea recta. */
@@ -61,6 +61,11 @@ export function pagador(db: Db, d: Domicilio, u: Usuario) {
   if (d.quienPaga === 'destinatario') return 'el destinatario'
   if (d.quienPaga === 'mixto') return 'entre los dos'
   return u.id === d.emprendimientoId ? (invitado ? 'tú, al recoger' : 'tú') : invitado ? 'el invitado, al recoger' : 'el emprendimiento'
+}
+/** "entre $5.000 y $9.000", cuando el precio depende de a dónde vaya. */
+export function entreTarifas(db: Db) {
+  const r = rangoTarifas(db)
+  return !r ? 'según la zona' : r.desde === r.hasta ? pesos(r.desde) : `entre ${pesos(r.desde)} y ${pesos(r.hasta)}`
 }
 export const SERVICIOS: Record<TipoServicio, string> = { compra: 'Compra', vuelta: 'Vuelta o trámite' }
 export const MOTIVOS: Record<MotivoNovedad, string> = {

@@ -63,6 +63,14 @@ export const solicitudPorAtender = (d: Domicilio, ahora: number) => {
   return categoria !== null && categoria !== 'esperando-respuesta'
 }
 
+/** Se pidió sin decir a dónde va y el domiciliario todavía no lo anota. */
+export const sinDestino = (d: Domicilio) => d.destino === 'pendiente'
+/** Entre cuánto y cuánto puede valer un domicilio cuando no se sabe a dónde va. */
+export function rangoTarifas(db: Db): { desde: number; hasta: number } | null {
+  const t = db.zonas.filter((z) => z.activa && z.tarifa > 0).map((z) => z.tarifa)
+  return t.length ? { desde: Math.min(...t), hasta: Math.max(...t) } : null
+}
+
 /** Importe aceptado; si aún no hay aceptación, el último cotizado. */
 export const tarifa = (d: Domicilio): number | null => cotizacionActual(d)?.importe ?? null
 
@@ -186,6 +194,7 @@ export function paradasPendientes(db: Db, movilId: string): Parada[] {
     const entrega = { id: `${d.id}-e`, domicilio: d, tipo: 'entrega' as const, punto: d.entrega, lista: d.estado === 'recogido', despuesDe: recogida.id }
     if (d.estado === 'recogido') return [entrega]
     if (d.estado === 'devolucion_en_curso') return [{ ...recogida, tipo: 'devolucion' }]
+    if (d.estado === 'asignado' && sinDestino(d)) return [recogida]
     return d.estado === 'asignado' ? (paquetes[0] === d ? [recogida, entrega] : [entrega]) : []
   })
 }
@@ -232,19 +241,20 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
     .filter((d) => d.estado === 'aceptado' && porDecidirJuntas(db, d)[0] === d)
     .map((d) => {
       const zona = zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'
-      const destinos = porDecidirJuntas(db, d).map((x) => ({ zona: nombreZona(db, x.zonaId), ...sector(x.entrega) }))
+      const destinos = porDecidirJuntas(db, d).map((x) => ({ zona: sinDestino(x) ? 'Por definir' : nombreZona(db, x.zonaId), ...sector(x.entrega) }))
       // La casa de un invitado se protege igual que la de quien recibe.
       const particular = esInvitado(db, d.emprendimientoId)
       const recogida = particular && d.tipo !== 'compra' ? { direccion: `Sector ${zona}`, ...sector(d.recogida) } : d.recogida
       return {
         id: d.id,
         codigo: d.codigo,
-        zona: `${zona} → ${nombreZona(db, d.zonaId)}`,
+        zona: `${zona} → ${destinos[0].zona}`,
         negocio: particular ? 'Invitado' : nombreEmprendimiento(db, d.emprendimientoId),
         recogida,
         destino: destinos[0],
         destinos,
         ...(d.tipo && { tipo: d.tipo }),
+        ...(sinDestino(d) && { sinDestino: true }),
         ...(d.tipo === 'compra' && { compra: d.valorProducto }),
         // Hasta el sector, no hasta la puerta: la distancia exacta permitiría deducirla.
         distanciaKm: Math.floor(distanciaKm(recogida, destinos[0]) * 10 + 0.5) / 10,
@@ -336,7 +346,7 @@ export interface ClienteFrecuente { nombre: string; telefono: string; entrega: P
 /** Destinatarios anteriores de un negocio, del más reciente al más antiguo, con su última dirección. */
 export function clientesFrecuentes(db: Db, emprendimientoId: string): ClienteFrecuente[] {
   const r = new Map<string, ClienteFrecuente>()
-  for (const d of db.domicilios.filter((x) => x.emprendimientoId === emprendimientoId).sort((a, b) => b.creado - a.creado)) {
+  for (const d of db.domicilios.filter((x) => x.emprendimientoId === emprendimientoId && !sinDestino(x)).sort((a, b) => b.creado - a.creado)) {
     const clave = d.destinatario.telefono.replace(/\D/g, '').slice(-10)
     const previo = r.get(clave)
     if (previo) previo.veces++

@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, Link2, Link2Off, Mic, Phone, ShieldCheck, St
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, notasDeVoz, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, tienePermiso, ubicacionVigente,
+  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, notasDeVoz, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, sinDestino, tienePermiso, ubicacionVigente,
 } from '../dominio/consultas'
 import type { Domicilio } from '../dominio/tipos'
 import { conServidor, leerPrueba } from '../datos/servidor'
@@ -12,7 +12,7 @@ import { marcaPunto, useRutasServicios } from '../mapa/servicios'
 import { marcaMovil, type Marca } from '../mapa/tipos'
 import { DialogoAccion, accionPendiente, type Accion } from './acciones'
 import { Boton, BotonIcono, Datos, Estado, EstadoDeMovil, EstadoSolicitud, Insignia, Nota, Opciones, TONO_ESTADO, Telefono, Texto, claseBoton } from './base'
-import { ESTADOS, MEDIOS, MOTIVOS, RECEPTORES, SERVICIOS, fechaHora, hace, pagador, pesos } from './formato'
+import { ESTADOS, MEDIOS, MOTIVOS, RECEPTORES, SERVICIOS, entreTarifas, fechaHora, hace, pagador, pesos } from './formato'
 import { ICONO, ICONO_ESTADO } from './iconos'
 import { FilaNota } from './notas'
 import { Fila, Paginas } from './pantalla'
@@ -27,7 +27,7 @@ export function useMapaServicio(d: Domicilio | undefined, alternativas = true) {
   const movil = a && db.moviles.find((m) => m.id === a.movilId)
   const { rutas, recorridos } = useRutasServicios(d && d.estado !== 'cancelado' ? [{ d, ubicacion: ubicacionVigente(movil?.ubicacion, ahora) ? movil?.ubicacion : undefined }] : [], alternativas)
   const m = movil && marcaMovil(db, movil, ahora)
-  const marcas: Marca[] = d ? [marcaPunto('recogida', 'recogida', d.recogida), marcaPunto('entrega', 'entrega', d.entrega), ...(m ? [m] : [])] : []
+  const marcas: Marca[] = d ? [marcaPunto('recogida', 'recogida', d.recogida), ...(sinDestino(d) ? [] : [marcaPunto('entrega', 'entrega', d.entrega)]), ...(m ? [m] : [])] : []
   return { marcas, rutas, movil, recorrido: d && recorridos[d.id] }
 }
 
@@ -64,7 +64,7 @@ export function useAccionesDomicilio(d: Domicilio): { accion: Accion; texto: str
   const puedeAbonar = !cerrado && !d.tipo && d.valorProducto > 0 && (!esCentral || despacho || caja)
   return [
     ...(principal ? [{ ...principal, clase: 'principal' as const }] : []),
-    ...(despacho && principal?.accion !== 'cotizar' && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
+    ...(despacho && !sinDestino(d) && principal?.accion !== 'cotizar' && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
     ...(despacho && ['asignado', 'recogido', 'devolucion_en_curso'].includes(d.estado) ? [{ accion: 'asignar' as const, texto: 'Reasignar', clase: 'otra' as const }] : []),
     ...(puedeAbonar || (d.estado === 'entregado' && caja && saldoDestinatario(db, d.id) > 0) ? [{ accion: 'pago' as const, texto: d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono', clase: 'otra' as const }] : []),
     ...(puedeCancelar ? [{ accion: 'cancelar' as const, texto: 'Cancelar', clase: 'peligro' as const }] : []),
@@ -97,6 +97,7 @@ export function NotaEstado({ d }: { d: Domicilio }) {
       ? <Nota tono="azul"><b>Cotización vencida.</b> Venció {hace(cotizacion.vence, ahora)}. Envía una nueva cotización.</Nota>
       : <Nota tono="morado"><b>Esperando respuesta {esInvitado(db, d.emprendimientoId) ? 'del invitado' : 'del negocio'}.</b> Vence {fechaHora(cotizacion.vence)}.</Nota>
   }
+  if (sinDestino(d) && (d.estado === 'aceptado' || d.estado === 'asignado')) return <Nota>{d.estado === 'aceptado' ? 'Los domiciliarios ya pueden ofrecerse. ' : ''}La entrega la anota el domiciliario al recoger. El domicilio cuesta {entreTarifas(db)}, según la zona.</Nota>
   if (d.estado === 'novedad' && novedad) return <Nota tono="rojo" icono={ICONO.novedades}><b className="font-semibold">{MOTIVOS[novedad.motivo]}.</b> {novedad.detalle}</Nota>
   if (d.estado === 'cancelado') return <Nota tono="gris">La solicitud se canceló. {db.eventos.filter((x) => x.domicilioId === d.id).at(-1)?.detalle}</Nota>
   if (d.estado === 'entregado') return saldo > 0
@@ -168,10 +169,10 @@ function DatosDomicilio({ d }: { d: Domicilio }) {
   const { recorrido } = useMapaServicio(d)
   return (
     <>
-      <div className="superficie grid gap-2.5"><Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre} · <Telefono n={d.destinatario.telefono} />{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
-      <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
+      <div className="superficie grid gap-2.5"><Trayecto d={d} entrega={<p className="text-sm text-suave">{d.destinatario.nombre}{d.destinatario.telefono && <> · <Telefono n={d.destinatario.telefono} /></>}{d.indicaciones && <span className="block">{d.indicaciones}</span>}</p>} />
+      {!sinDestino(d) && <p className="flex items-center gap-2 text-sm text-suave"><ICONO.recorridos size={16} strokeWidth={1.9} aria-hidden />
         {recorrido === 'cargando' ? 'Calculando el recorrido…' : !recorrido || recorrido === 'sin' ? 'Recorrido no disponible ahora' : `${recorrido.km.toLocaleString('es-CO', { maximumFractionDigits: 1 })} km por la vía, unos ${recorrido.minutos} min`}
-      </p></div>
+      </p>}</div>
       <Datos filas={[...(d.tipo ? [['Servicio', SERVICIOS[d.tipo]] as [string, string]] : []), [d.tipo === 'vuelta' ? 'Encargo' : 'Producto', d.producto], ...(compraPorRegistrar(db, d) ? [['Máximo para la compra', pesos(d.valorProducto)] as [string, string]] : []), ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Domicilio', `Lo paga: ${pagador(db, d, usuario)}`]]} />
       <div className="superficie py-1.5!"><LineaMovil d={d} /></div>
     </>
@@ -214,7 +215,7 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
           </li>
         ))}
         {!cargos.some((c) => c.concepto === 'domicilio') && !ESTADOS_CERRADOS.includes(d.estado) && (
-          <li className={`${fila} text-suave`}><span>Domicilio · paga: {pagador(db, d, usuario)}</span><span>{cotizacion ? `${pesos(cotizacion.importe)} por aceptar` : 'por cotizar'}</span></li>
+          <li className={`${fila} text-suave`}><span>Domicilio · paga: {pagador(db, d, usuario)}</span><span>{cotizacion ? `${pesos(cotizacion.importe)} por aceptar` : sinDestino(d) ? 'según la zona' : 'por cotizar'}</span></li>
         )}
         {compraPorRegistrar(db, d) && !ESTADOS_CERRADOS.includes(d.estado) && <li className={`${fila} text-suave`}><span>Compra · lo que cueste</span><span>hasta {pesos(d.valorProducto)}</span></li>}
         {pagos.map((p) => (

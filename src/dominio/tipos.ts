@@ -136,6 +136,8 @@ export interface Domicilio {
   /** Lo comparten las entregas de un mismo envío: una recogida, un móvil, hasta 5 destinos. */
   envioId?: string
   tipo?: TipoServicio
+  /** Pedido solo con la recogida: el domiciliario anota la entrega. Ausente si se pidió completo. */
+  destino?: 'pendiente' | 'registrado'
   emprendimientoId: string
   // Datos del pedido comercial
   referencia: string
@@ -322,6 +324,8 @@ export interface ResumenServicio {
   /** Todas las entregas del envío; la primera es `destino`. */
   destinos: { zona: string; lat: number; lng: number }[]
   tipo?: TipoServicio
+  /** Aún no se sabe a dónde va: `destino` es el sector de la recogida y no hay tarifa. */
+  sinDestino?: boolean
   /** Lo máximo que tendría que pagar el móvil en la tienda. */
   compra?: number
   distanciaKm: number
@@ -414,6 +418,10 @@ export interface Comandos {
 
   preferenciaCotizacion: { domicilioId: string; activar: boolean }
   crearDomicilio: EntregaEntrada & { aceptarPrimeraCotizacion?: boolean; emprendimientoId: string; recogida: Punto; tipo?: TipoServicio; otras?: EntregaEntrada[] }
+  /** Un negocio pide un domiciliario sin decir a dónde va. Acepta de antemano la tarifa de la zona de entrega. */
+  pedirMovil: { recogida: Punto; producto: string; quienPaga: 'destinatario' | 'emprendimiento' }
+  /** El domiciliario asignado anota la entrega, o la corrige antes de recoger. */
+  completarEntrega: { domicilioId: string; destinatario: { nombre: string; telefono: string }; entrega: Punto; indicaciones: string; valorProducto: number }
   /** `otras`: las demás entregas del mismo envío. Se cotizan y se responden juntas. */
   cotizar: { domicilioId: string; importe: number; otras?: { domicilioId: string; importe: number }[] }
   responderCotizacion: {

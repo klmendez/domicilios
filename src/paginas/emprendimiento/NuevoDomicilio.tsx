@@ -1,18 +1,18 @@
 // Pedir un domicilio, una pregunta por pantalla. Lo dictado, lo pegado y los clientes
 // frecuentes saltan lo que ya está resuelto.
-import { ClipboardPaste, HandCoins, Map as IconoMapa, Mic, Minus, Package, PackagePlus, Pause, PencilLine, Plus, RotateCcw, Route as IconoRuta, Send, ShoppingBag, Store, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { ClipboardPaste, HandCoins, Map as IconoMapa, Mic, Minus, Motorbike, Package, PackagePlus, Pause, PencilLine, Plus, RotateCcw, Route as IconoRuta, Send, ShoppingBag, Store, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { MAXIMO_ENTREGAS, clientesFrecuentes, delEnvio, domiciliosVisibles, nombreZona, zonaDe } from '../../dominio/consultas'
+import { MAXIMO_ENTREGAS, clientesFrecuentes, delEnvio, domiciliosVisibles, nombreZona, sinDestino, zonaDe } from '../../dominio/consultas'
 import { entenderPedido } from '../../dominio/mensaje'
 import type { Medio, Punto, QuienPaga, TipoServicio } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { cargarCiudad } from '../../mapa/direcciones'
 import { Boton, BotonIcono, CONTROL, Casilla, Dinero, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
 import { NotaEstado, OpcionCotizacion } from '../../ui/Ficha'
-import { MEDIOS, pesos } from '../../ui/formato'
+import { MEDIOS, entreTarifas, pesos } from '../../ui/formato'
 import { Buscar } from '../../ui/ListaDomicilios'
-import { AccesoCircular, AccionCircular } from '../../ui/inicio'
+import { AccesoAncho, AccesoCircular, AccionCircular } from '../../ui/inicio'
 import { Ondas } from '../../ui/Ondas'
 import { Acciones, Avatar, Exito, Fila, Filas, Llamado, Paginas, Pantalla, Redondo } from '../../ui/pantalla'
 import { SelectorPunto, puntoCompleto, type PuntoParcial } from '../../ui/SelectorPunto'
@@ -93,6 +93,7 @@ export function NuevoDomicilio() {
   return (
     <Routes>
       <Route index element={usuario.invitado ? <QueNecesitas p={p} seguir={elegir.seguir} empezar={empezar} /> : <Elegir {...elegir} />} />
+      {!usuario.invitado && <Route path="domiciliario/*" element={<PedirMovil />} />}
       <Route path="envio" element={<Elegir {...elegir} volver="/nuevo" />} />
       <Route path="dictar" element={<Dictar inicial={p.texto} alLeer={leer} />} />
       <Route path="pegar" element={<Pegar inicial={p.texto} alLeer={leer} />} />
@@ -137,6 +138,7 @@ function QueNecesitas({ p, seguir, empezar }: { p: Pedido; seguir: () => void; e
 }
 /** `otra`: una entrega más para el mismo envío; se avisa cuando la pantalla ya abrió. */
 function Elegir({ p, seguir, aMano, volver = '/', otra }: { p: Pedido; seguir: () => void; aMano: () => void; volver?: string; otra?: () => void }) {
+  const { usuario } = useCuenta()
   useEffect(() => otra?.(), [])
   const base = otra ? '/nuevo/otra' : '/nuevo'
   return (
@@ -147,8 +149,46 @@ function Elegir({ p, seguir, aMano, volver = '/', otra }: { p: Pedido; seguir: (
         <AccesoCircular alTocar={aMano} icono={PencilLine} titulo="Registro manual" detalle="Completa los datos paso a paso" />
       </div>
       {!otra && <SinTerminar p={p} seguir={seguir} />}
-      <p className="py-2 text-center text-xs text-suave">{otra ? 'Sale de la misma recogida. ' : ''}Podrás revisar los datos antes de enviar la solicitud.</p>
+      {!otra && !usuario.invitado && <div className="[@media(max-height:680px)]:-my-2"><AccesoAncho a="/nuevo/domiciliario" icono={Motorbike} titulo="Solo pedir un domiciliario" detalle="Él anota a dónde va cuando recoja" /></div>}
+      <p className="py-2 text-center text-xs text-suave [@media(max-height:700px)]:hidden">{otra ? 'Sale de la misma recogida. ' : ''}Podrás revisar los datos antes de enviar la solicitud.</p>
     </Pantalla>
+  )
+}
+
+/** Para cuando hay afán: un domiciliario en el negocio, y él anota la entrega al llegar. */
+function PedirMovil() {
+  const { db, usuario, hacer, ahora } = useCuenta()
+  const navegar = useNavigate()
+  const e = db.emprendimientos.find((x) => x.id === usuario.id)!
+  const [recogida, setRecogida] = useState<PuntoParcial>(e.punto)
+  const [producto, setProducto] = useState('')
+  const [quienPaga, setQuienPaga] = useState<'destinatario' | 'emprendimiento'>('destinatario')
+  const mal = !puntoCompleto(recogida) || !zonaDe(db, recogida)
+  const { abre, cierra } = db.configuracion, hora = new Date(ahora).toTimeString().slice(0, 5)
+  async function pedir() {
+    if (mal) return
+    const r = await hacer('pedirMovil', { recogida: recogida as Punto, producto, quienPaga })
+    if (r) navegar(`/nuevo/enviada/${r.resultado}`, { replace: true })
+  }
+  return (
+    <Routes>
+      <Route index element={(
+        <Pantalla titulo="Pedir domiciliario" volver="/nuevo" encabezado="Que venga un domiciliario" ancho="forma" alEnviar={pedir} pie={<Acciones><Boton type="submit" icono={Send} disabled={mal}>Pedir domiciliario</Boton></Acciones>}>
+          <Opciones etiqueta="¿Quién paga el domicilio?" valor={quienPaga} alCambiar={setQuienPaga} opciones={[{ v: 'destinatario', t: PAGA.destinatario, detalle: 'Se cobra al entregar', icono: UserRound }, { v: 'emprendimiento', t: PAGA.emprendimiento, detalle: 'Se suma a tus cuentas', icono: Store }]} />
+          <Texto etiqueta="¿Qué lleva? (opcional)" placeholder="Un sobre, dos cajas" autoComplete="off" valor={producto} alCambiar={setProducto} />
+          <Nota>El domicilio cuesta {entreTarifas(db)}, según la zona de entrega. Al pedirlo aceptas esa tarifa, y te avisamos el valor.</Nota>
+          {(hora < abre || hora >= cierra) && <Nota tono="ambar">La central atiende de {abre} a {cierra}. Lo asignará al abrir.</Nota>}
+          <Cambiar a="/nuevo/domiciliario/recogida" icono={Store} titulo={mal ? 'Recogida fuera de cobertura' : 'Recogemos en'} detalle={recogida.direccion || 'Elige el sitio'} />
+        </Pantalla>
+      )} />
+      <Route path="recogida" element={(
+        <Pantalla titulo="Recogida" volver="/nuevo/domiciliario" encabezado="¿Dónde recogemos?" ancho="forma" alEnviar={() => navegar(-1)} pie={<Acciones><Boton type="submit" disabled={mal}>Guardar</Boton></Acciones>}>
+          <SelectorPunto flexible etiqueta="Sede o dirección" tipo="recogida" valor={recogida} alCambiar={setRecogida} circulos={db.zonas.filter((z) => z.activa)} guardadas={[{ id: 'negocio', etiqueta: 'Mi negocio', ...e.punto }, ...e.direcciones].slice(0, 4)} />
+          {puntoCompleto(recogida) && mal && <Nota tono="rojo">La recogida está fuera de la zona de cobertura.</Nota>}
+        </Pantalla>
+      )} />
+      <Route path="*" element={<Navigate to="/nuevo/domiciliario" replace />} />
+    </Routes>
   )
 }
 
@@ -458,6 +498,7 @@ function Enviada({ limpiar }: { limpiar: () => void }) {
   return (
     <Pantalla titulo="Solicitud" alVolver={undefined} volver="/" ancho="forma" pie={<Acciones>{d && <Link to={`/domicilio/${d.id}`} className={claseBoton()}>Seguir el pedido</Link>}<Link to="/nuevo" className={claseBoton('secundario')}>Pedir otro</Link></Acciones>}>
       {id === 'pendiente' ? <Exito titulo="Guardada en tu celular" tono="ambar">Se enviará sola cuando vuelva la señal.</Exito>
+        : d && sinDestino(d) ? <Exito titulo="¡Domiciliario pedido!"><b className="font-semibold text-tinta">{d.codigo}</b>. Ya avisamos a los domiciliarios. La central te asigna uno y él anota a dónde va.</Exito>
         : <Exito titulo="¡Solicitud enviada!">{d && <><b className="font-semibold text-tinta">{d.codigo}</b> {n > 1 ? `con ${n} entregas` : `para ${d.destinatario.nombre}`}. </>}{d?.estado === 'solicitado' ? 'La central te enviará el precio en un momento.' : 'Consulta el estado de tu pedido.'}</Exito>}
       {state?.automatica && d?.estado === 'solicitado' && !d.aceptarPrimeraCotizacion && <Nota tono="ambar">La solicitud se envió. La aceptación automática está desactivada. Revisa el precio cuando llegue.</Nota>}
       {d?.estado === 'solicitado' && <NotaEstado d={d} />}

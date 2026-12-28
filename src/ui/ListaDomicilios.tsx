@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, agrupar, nombreZona, porDecidirJuntas, quienPide, tarifa, tienePermiso, zonaDe } from '../dominio/consultas'
+import { ESTADOS_CERRADOS, agrupar, nombreZona, porDecidirJuntas, quienPide, sinDestino, tarifa, tienePermiso, zonaDe } from '../dominio/consultas'
 import type { Db, Domicilio, EstadoDomicilio } from '../dominio/tipos'
 import { useCuenta } from '../datos/sesion'
 import { DialogoAccion, accionPendiente, type Accion } from './acciones'
@@ -17,7 +17,7 @@ export function useAccionPendiente() {
   return (d: Domicilio) => (puede ? accionPendiente(d, rol, db.ofertas.filter((o) => o.domicilioId === d.id).length, ahora) : null)
 }
 const entregas = (db: Db, d: Domicilio) => porDecidirJuntas(db, d).length
-export const rutaCorta = (db: Db, d: Domicilio) => `${zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'} → ${entregas(db, d) > 1 ? `${entregas(db, d)} entregas` : nombreZona(db, d.zonaId)}`
+export const rutaCorta = (db: Db, d: Domicilio) => `${zonaDe(db, d.recogida)?.nombre ?? 'Sin zona'} → ${entregas(db, d) > 1 ? `${entregas(db, d)} entregas` : sinDestino(d) ? 'Por definir' : nombreZona(db, d.zonaId)}`
 /** A quién va: la persona, o cuántas entregas lleva un envío que aún no sale. */
 export const paraQuien = (db: Db, d: Domicilio) => (entregas(db, d) > 1 ? `${entregas(db, d)} entregas` : d.destinatario.nombre)
 const precio = (db: Db, d: Domicilio) => { const t = porDecidirJuntas(db, d).map(tarifa); return t.includes(null) || !t.length ? tarifa(d) : t.reduce((s: number, x) => s + x!, 0) }

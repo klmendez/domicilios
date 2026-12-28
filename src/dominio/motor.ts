@@ -3,7 +3,7 @@
 // Cada comando equivale a una transacción de servidor: o se aplica entero o no se aplica.
 import {
   ESTADOS_CERRADOS, MAXIMO_ENTREGAS, MAXIMO_INVITADO, SEGUNDOS_NOTA, asignacionVigente, cargosDestinatario, cobroAlRecoger, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, impedimentoMovil,
-  movimientosPendientes, nombreContraparte, nombreMovil, porDecidirJuntas, saldoCargo, saldoDestinatario, tienePermiso, zonaDe,
+  movimientosPendientes, nombreContraparte, nombreMovil, porDecidirJuntas, saldoCargo, saldoDestinatario, sinDestino, tienePermiso, zonaDe,
   type Permiso,
 } from './consultas'
 import type {
@@ -408,6 +408,56 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     return lista[0].id
   },
 
+  pedirMovil(t, { recogida, producto, quienPaga }) {
+    const u = t.rol('emprendimiento')
+    exigir(!u.invitado, 'Solo un negocio registrado puede pedir un domiciliario sin decir a dónde va.')
+    exigirTexto(recogida.direccion, 'La dirección de recogida')
+    exigir(quienPaga === 'destinatario' || quienPaga === 'emprendimiento', 'Indica quién paga el domicilio.')
+    const zona = zonaDe(t.db, recogida)
+    exigir(zona, 'El punto de recogida está fuera de la zona de cobertura.')
+    t.db.consecutivo.domicilio += 1
+    const d: Domicilio = {
+      id: t.ctx.nuevoId(), codigo: `DOM-${t.db.consecutivo.domicilio}`, destino: 'pendiente', emprendimientoId: u.id, referencia: '', producto: producto.trim() || 'Paquete', valorProducto: 0,
+      destinatario: { nombre: 'Destino por definir', telefono: '' }, recogida, entrega: { ...recogida, direccion: 'La anota el domiciliario al recoger' }, zonaId: zona.id, indicaciones: '', quienPaga,
+      estado: 'aceptado', cotizaciones: [], novedades: [], creado: t.ahora,
+      codigoEntrega: String(parseInt(t.ctx.nuevoId().replace(/\D/g, '').slice(0, 8) || '0', 10) % 10000).padStart(4, '0'),
+    }
+    t.db.domicilios.push(d)
+    t.evento(d, 'Solicitado', `${d.producto}, con destino por definir`)
+    t.avisar('central', `${d.codigo}: ${t.emprendimiento(u.id).nombre} necesita un domiciliario. Listo para asignar.`, d.id)
+    for (const m of t.db.moviles) if (!impedimentoMovil(t.db, m, t.ahora)) t.avisar(m.id, `Nuevo servicio disponible: ${d.codigo}.`)
+    return d.id
+  },
+
+  completarEntrega(t, { domicilioId, destinatario, entrega, indicaciones, valorProducto }) {
+    const d = t.domicilioAsignado(domicilioId)
+    exigir(d.destino, `La entrega de ${d.codigo} la indicó quien lo pidió.`)
+    exigir(d.estado === 'asignado', `El domicilio ${d.codigo} cambió de estado. Revisa la información actualizada.`)
+    exigir(!t.db.pagos.some((p) => p.domicilioId === d.id && p.estado !== 'rechazado'), `${d.codigo} ya tiene un pago registrado. Llama a la central para corregirlo.`)
+    exigirTexto(destinatario.nombre, 'El nombre del destinatario')
+    exigir(destinatario.telefono.replace(/\D/g, '').length >= 7, 'Escribe un teléfono válido del destinatario.')
+    exigirTexto(entrega.direccion, 'La dirección de entrega')
+    exigirImporte(valorProducto, 'El valor del producto')
+    const zona = zonaDe(t.db, entrega)
+    exigir(zona, 'El punto de entrega está fuera de la zona de cobertura.')
+    exigir(zona.tarifa > 0, `La zona ${zona.nombre} no tiene tarifa. Llama a la central.`)
+    const corrige = !sinDestino(d)
+    t.anularCargos(d)
+    Object.assign(d, { destino: 'registrado', destinatario, entrega, indicaciones, valorProducto, zonaId: zona.id })
+    const version = d.cotizaciones.length + 1
+    d.cotizaciones.push({ version, importe: zona.tarifa, creada: t.ahora, vence: t.ahora, autorId: t.actor.id, respuesta: { acepta: true, actorId: d.emprendimientoId, fecha: t.ahora } })
+    const base = { domicilioId: d.id, emprendimientoId: d.emprendimientoId }
+    if (valorProducto > 0) t.cargo({ ...base, concepto: 'producto', deudor: 'destinatario', acreedor: 'emprendimiento', importe: valorProducto })
+    t.cargo({ ...base, concepto: 'domicilio', deudor: d.quienPaga === 'emprendimiento' ? 'emprendimiento' : 'destinatario', acreedor: 'central', importe: zona.tarifa })
+    d.seguimiento ??= { token: t.ctx.nuevoId(), revocado: false, vence: 0 }
+    d.seguimiento.vence = t.ahora + t.db.configuracion.vigenciaEnlaceHoras * HORA
+    t.evento(d, corrige ? 'Entrega corregida' : 'Entrega anotada', `${entrega.direccion} · domicilio ${pesos(zona.tarifa)} · producto ${pesos(valorProducto)}`)
+    t.auditar('Precio', `${d.codigo}: ${pesos(zona.tarifa)} por la zona ${zona.nombre}`)
+    // Primero el dinero: es lo que el negocio debe comprobar.
+    t.avisar(d.emprendimientoId, `${d.codigo}: cobramos ${pesos(valorProducto)} por el producto. Domicilio ${pesos(zona.tarifa)}. Va para ${destinatario.nombre}, en ${entrega.direccion}.`, d.id)
+    t.avisar('central', `${d.codigo}: entrega ${corrige ? 'corregida' : 'anotada'}, zona ${zona.nombre}, ${pesos(zona.tarifa)}.`, d.id)
+  },
+
   preferenciaCotizacion(t, { domicilioId, activar }) {
     const lista = porDecidirJuntas(t.db, t.domicilioPropio(domicilioId))
     exigir(lista.every((d) => d.estado === 'solicitado'), 'La central ya envió un precio. Revisa la cotización.')
@@ -421,6 +471,7 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
     const lista = t.exigirTodas(t.domicilio(domicilioId), importes.map((x) => x.domicilioId), 'Cotiza')
     for (const d of lista) {
       const valor = importes.find((x) => x.domicilioId === d.id)!.importe
+      exigir(!sinDestino(d), `${d.codigo} aún no tiene destino: el precio sale de la zona cuando el móvil lo anote.`)
       // RO03: cambiar el precio tras la aceptación exige una nueva autorización.
       if (d.estado === 'aceptado') t.anularCargos(d, (c) => c.concepto === 'domicilio')
       t.pasar(d, ['solicitado', 'cotizado', 'rechazado', 'aceptado'], 'cotizado')
@@ -499,6 +550,7 @@ const manejadores: { [K in TipoComando]: Manejador<K> } = {
   recoger(t, { domicilioId, cobro, compra }) {
     const una = t.domicilioAsignado(domicilioId)
     exigir(una.estado === 'asignado', `El domicilio ${una.codigo} cambió de estado. Revisa la información actualizada.`)
+    exigir(!sinDestino(una), `Anota primero a dónde va ${una.codigo}.`)
     const lista = delEnvio(t.db, una).filter((x) => x.estado === 'asignado')
     const total = lista.reduce((s, d) => s + cobroAlRecoger(t.db, d), 0)
     if (total) {

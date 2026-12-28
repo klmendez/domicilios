@@ -1,6 +1,6 @@
 import { CircleDollarSign, PackagePlus, Repeat2, Route, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { ESTADOS_CERRADOS, agrupar, domiciliosVisibles } from '../../dominio/consultas'
+import { ESTADOS_CERRADOS, agrupar, domiciliosVisibles, sinDestino } from '../../dominio/consultas'
 import { useCuenta } from '../../datos/sesion'
 import { AccesoAncho, AccesoCircular, AccionCircular, InicioApp } from '../../ui/inicio'
 import { hace, ESTADOS } from '../../ui/formato'
@@ -31,7 +31,7 @@ export function RepetirEnvio() {
   const [q, setQ] = useState('')
   const consulta = q.trim().toLocaleLowerCase('es')
   const domicilios = domiciliosVisibles(db, usuario)
-    .filter((d) => [d.codigo, d.destinatario.nombre, d.entrega.direccion, d.producto].some((v) => v.toLocaleLowerCase('es').includes(consulta)))
+    .filter((d) => !sinDestino(d) && [d.codigo, d.destinatario.nombre, d.entrega.direccion, d.producto].some((v) => v.toLocaleLowerCase('es').includes(consulta)))
     .sort((a, b) => b.creado - a.creado)
   return (
     <Pantalla titulo="Repetir un envío" volver="/">

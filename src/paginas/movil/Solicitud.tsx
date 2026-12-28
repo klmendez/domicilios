@@ -9,7 +9,7 @@ import { Mapa } from '../../mapa/Mapa'
 import { useRecorridos } from '../../mapa/rutas'
 import { lineas, type Marca } from '../../mapa/tipos'
 import { Boton, claseBoton } from '../../ui/base'
-import { km as enKm, pesos, tramo } from '../../ui/formato'
+import { entreTarifas, km as enKm, pesos, tramo } from '../../ui/formato'
 import { useGps } from './gps'
 
 // ------------------------------------------------- Las que la persona dejó pasar
@@ -47,27 +47,27 @@ export function DatosSolicitud({ s }: { s: ResumenServicio }) {
   const desvio = desvioKm(db, usuario.id, s)
   const ubicacion = db.moviles.find((m) => m.id === usuario.id)?.ubicacion
   const [intento, setIntento] = useState(0)
-  const recorrido = useRecorridos([{ id: s.id, lugares: [s.recogida, ...s.destinos] }], intento)[s.id]
+  const recorrido = useRecorridos([{ id: s.id, lugares: [s.recogida, ...s.destinos] }].filter(() => !s.sinDestino), intento)[s.id]
   const rutas = lineas(s.id, recorrido)
   const marcas: Marca[] = [
     ...(ubicacion && ubicacionVigente(ubicacion, ahora) ? [{ id: 'yo', tipo: 'yo' as const, lat: ubicacion.lat, lng: ubicacion.lng, texto: 'Tu ubicación' }] : []),
     { id: 'a', tipo: 'recogida', lat: s.recogida.lat, lng: s.recogida.lng, rotulo: 'A', texto: `${s.tipo === 'compra' ? 'Compras' : 'Recoges'} en ${s.tipo === 'compra' ? '' : `${s.negocio}, `}${s.recogida.direccion}` },
-    ...s.destinos.map((x, i): Marca => ({ id: `b${i}`, tipo: 'entrega', lat: x.lat, lng: x.lng, rotulo: n > 1 ? `B${i + 1}` : 'B', texto: `Entregas en el sector ${x.zona}, punto aproximado` })),
+    ...(s.sinDestino ? [] : s.destinos).map((x, i): Marca => ({ id: `b${i}`, tipo: 'entrega', lat: x.lat, lng: x.lng, rotulo: n > 1 ? `B${i + 1}` : 'B', texto: `Entregas en el sector ${x.zona}, punto aproximado` })),
   ]
   return (
     <>
-      <div className="relative -mx-4 -mt-3 min-h-36 grow basis-0"><Mapa etiqueta="De dónde a dónde" className="absolute! inset-0" marcas={marcas} rutas={rutas} circulos={s.destinos.map((x) => ({ ...x, radioKm: RADIO_SECTOR_KM }))} sinControles margen={{ top: 12, bottom: 44, left: 48 }} /></div>
+      <div className="relative -mx-4 -mt-3 min-h-36 grow basis-0"><Mapa etiqueta="De dónde a dónde" className="absolute! inset-0" marcas={marcas} rutas={rutas} circulos={(s.sinDestino ? [] : s.destinos).map((x) => ({ ...x, radioKm: RADIO_SECTOR_KM }))} sinControles margen={{ top: 12, bottom: 44, left: 48 }} /></div>
       {recorrido === 'sin' && <div className="flex items-center gap-2">
         <p role="status" className="flex-1 text-sm text-ambar-texto">Ruta vial no disponible. Los destinos muestran el sector aproximado.</p>
         <Boton variante="accion" onClick={() => setIntento((n) => n + 1)}>Reintentar</Boton>
       </div>}
       <div className="flex flex-wrap items-end justify-between gap-x-3">
-        <p><span className="block text-sm text-suave">{n > 1 ? `Valor de las ${n} entregas` : 'Valor del domicilio'}</span><span className="importe block text-[1.75rem] leading-8">{pesos(s.tarifa)} <span className="text-sm">COP</span></span></p>
-        <p className="text-right"><span className="block text-sm text-suave">{n > 1 ? `1 recogida · ${n} entregas` : 'De A hasta B'}</span><span className="block font-semibold tabular-nums leading-7">{typeof recorrido === 'object' ? `${enKm(recorrido.km)} · ${recorrido.minutos} min` : tramo(recorridoKm(s))}</span></p>
+        <p><span className="block text-sm text-suave">{n > 1 ? `Valor de las ${n} entregas` : 'Valor del domicilio'}</span><span className="importe block text-[1.75rem] leading-8">{s.sinDestino ? 'Según la zona' : <>{pesos(s.tarifa)} <span className="text-sm">COP</span></>}</span>{s.sinDestino && <span className="block text-sm text-suave">{entreTarifas(db)} COP</span>}</p>
+        {!s.sinDestino && <p className="text-right"><span className="block text-sm text-suave">{n > 1 ? `1 recogida · ${n} entregas` : 'De A hasta B'}</span><span className="block font-semibold tabular-nums leading-7">{typeof recorrido === 'object' ? `${enKm(recorrido.km)} · ${recorrido.minutos} min` : tramo(recorridoKm(s))}</span></p>}
       </div>
       <ol className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <Punta letra="A" className="rounded-[9px] bg-azul-claro text-azul" titulo={s.tipo === 'compra' ? 'Hacer una compra' : s.negocio} detalle={s.recogida.direccion} lejos={!ubicacionVigente(ubicacion, ahora) || s.aRecogidaKm === null ? null : corto(s.aRecogidaKm)} sobre="desde donde estás" />
-        <Punta letra="B" className="rounded-full bg-noche text-white" titulo={n > 1 ? `${n} entregas: ${[...new Set(s.destinos.map((x) => x.zona))].join(', ')}` : `Sector ${s.destino.zona}`} detalle={n > 1 ? 'Las direcciones llegan al asignártelo' : 'La dirección llega al asignártelo'} lejos={null} sobre="" />
+        <Punta letra="B" className="rounded-full bg-noche text-white" titulo={n > 1 ? `${n} entregas: ${[...new Set(s.destinos.map((x) => x.zona))].join(', ')}` : s.sinDestino ? 'Entrega por definir' : `Sector ${s.destino.zona}`} detalle={s.sinDestino ? 'La anotas tú al recoger' : n > 1 ? 'Las direcciones llegan al asignártelo' : 'La dirección llega al asignártelo'} lejos={null} sobre="" />
       </ol>
       {s.tipo && <p className="flex items-center gap-2 rounded-md bg-naranja-claro px-3 py-2 text-sm font-medium"><ShoppingBag size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-naranja-texto" /><span>{s.tipo === 'compra' ? `Pagas la compra, hasta ${pesos(s.compra ?? 0)}, y la recuperas al entregar.` : 'Es una vuelta o trámite.'}</span></p>}
       {lleva > 0 && <p className="flex items-center gap-2 rounded-md bg-azul-claro px-3 py-2 text-sm font-medium text-azul"><Route size={18} strokeWidth={1.9} aria-hidden className="shrink-0" />
@@ -77,7 +77,7 @@ export function DatosSolicitud({ s }: { s: ResumenServicio }) {
 }
 
 function Tarjeta({ s, total }: { s: ResumenServicio; total: number }) {
-  const { usuario } = useCuenta()
+  const { db, usuario } = useCuenta()
   const porDecidir = usePorDecidir()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close() }, [])
@@ -92,7 +92,7 @@ function Tarjeta({ s, total }: { s: ResumenServicio; total: number }) {
       <div className="min-h-0 overflow-y-auto px-4 pb-4">
         <p className="text-sm text-suave">Recogida · {s.tipo === 'compra' ? 'Compra' : s.negocio}</p>
         <p className="font-semibold">{s.recogida.direccion}</p>
-        <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3"><span className="importe text-2xl">{pesos(s.tarifa)} COP</span>{s.destinos.length > 1 && <span className="font-semibold">1 recogida · {s.destinos.length} entregas</span>}</p>
+        <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3">{s.sinDestino ? <span className="font-semibold">Entrega por definir · {entreTarifas(db)}</span> : <span className="importe text-2xl">{pesos(s.tarifa)} COP</span>}{s.destinos.length > 1 && <span className="font-semibold">1 recogida · {s.destinos.length} entregas</span>}</p>
         {s.tipo && <p className="text-sm text-suave">{s.tipo === 'compra' ? `Pagas la compra, hasta ${pesos(s.compra ?? 0)}, y la recuperas al entregar.` : 'Es una vuelta o trámite.'}</p>}
       </div>
       <footer className="flex shrink-0 gap-2 border-t border-borde px-4 py-3 *:min-h-13">

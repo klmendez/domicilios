@@ -66,12 +66,32 @@ export async function comparar(semilla: number) {
     aceptados++
     // Empareja los identificadores que creó cada lado.
     const s = await leer(admin)
-    if (tipo === 'crearDomicilio') for (let j = antes.domicilios.length; j < db.domicilios.length; j++) await pg.query('update public.domicilios set codigo_entrega = $1 where id = $2', [db.domicilios[j].codigoEntrega, s.domicilios[j].id])
+    if (tipo === 'crearDomicilio' || tipo === 'pedirMovil') for (let j = antes.domicilios.length; j < db.domicilios.length; j++) await pg.query('update public.domicilios set codigo_entrega = $1 where id = $2', [db.domicilios[j].codigoEntrega, s.domicilios[j].id])
     for (const l of ['domicilios', 'pagos', 'entregas', 'asignaciones', 'zonas'] as const) if (db[l].length !== antes[l].length) db[l].forEach((x, i) => alServidor.set(x.id, s[l][i].id))
     expect(normal(s), tipo).toEqual(normal(db))
   }
 
   for (const m of moviles) await lanzar(m, 'cambiarDisponibilidad', { disponible: true })
+  // Un domiciliario pedido sin destino, de principio a fin: no se deja a la suerte.
+  const [local] = fijos, [lleva] = moviles, fuera = { direccion: 'Lejos', lat: 4.6, lng: -74 }
+  await lanzar(local, 'pedirMovil', { recogida: fuera, producto: '', quienPaga: 'destinatario' })
+  await lanzar(local, 'pedirMovil', { recogida: PUNTOS.centro, producto: '', quienPaga: 'destinatario' })
+  const suelto = db.domicilios.at(-1)!.id
+  const anotada = { domicilioId: suelto, destinatario: { nombre: 'Beto', telefono: '000 000 0300' }, entrega: PUNTOS.sur, indicaciones: '', valorProducto: 40000 }
+  await lanzar(despacho, 'cotizar', { domicilioId: suelto, importe: 5000 })
+  await lanzar(lleva, 'completarEntrega', anotada)
+  await lanzar(lleva, 'ofertar', { domicilioId: suelto })
+  await lanzar(despacho, 'asignar', { domicilioId: suelto, movilId: lleva, asignacionPrevia: null, motivo: '' })
+  await lanzar(lleva, 'recoger', { domicilioId: suelto })
+  await lanzar(lleva, 'completarEntrega', { ...anotada, entrega: fuera })
+  await lanzar(lleva, 'completarEntrega', anotada)
+  await lanzar(lleva, 'completarEntrega', { ...anotada, entrega: PUNTOS.norte, valorProducto: 20000 })
+  await lanzar(lleva, 'recoger', { domicilioId: suelto })
+  await lanzar(lleva, 'completarEntrega', anotada)
+  await lanzar(lleva, 'entregar', { domicilioId: suelto, recaudos: [], prueba: { tipo: 'codigo', valor: '' }, nota: '' })
+  await lanzar(lleva, 'entregar', { domicilioId: suelto, recaudos: [{ medio: 'efectivo', importe: saldoDestinatario(db, suelto) - 1000, receptor: 'movil', referencia: '' }], prueba: FOTO, nota: 'Faltó un billete' })
+  await lanzar(caja, 'registrarPago', { domicilioId: suelto, importe: 1000, medio: 'efectivo', receptor: 'central', referencia: '', confirmado: true })
+  expect(db.domicilios.at(-1)!.estado).toBe('entregado')
   for (let i = 0; i < 420; i++) {
     const d = db.domicilios.length ? z.uno(db.domicilios.slice(-12)) : undefined
     const dueno = d && (z.si(0.93) ? d.emprendimientoId : z.uno(negocios))
@@ -84,6 +104,7 @@ export async function comparar(semilla: number) {
       const e = z.uno(negocios)
       const conAbono = z.si(0.4)
       const otra = (j: number) => ({ referencia: '', producto: z.si(0.97) ? `Caja ${j}` : '', valorProducto: z.uno([0, 30000]), destinatario: { nombre: `Persona ${j}`, telefono: '000 000 0200' }, entrega: z.uno(Object.values(PUNTOS)), indicaciones: '', quienPaga: z.uno(['destinatario', 'emprendimiento', 'mixto'] as const), ...(z.si(0.2) && { abono: { importe: 10000, medio: 'efectivo' as const, referencia: '', confirmado: true } }) })
+      if (z.si(0.2)) { await lanzar(z.si(0.95) ? e : operador, 'pedirMovil', { recogida: z.si(0.95) ? z.uno(Object.values(PUNTOS)) : { direccion: 'Lejos', lat: 4.6, lng: -74 }, producto: z.uno(['Sobre', ' ']), quienPaga: z.uno(['destinatario', 'emprendimiento'] as const) }); continue }
       if (e === invitado && z.si(0.6)) {
         const tipo = z.uno(['compra', 'compra', 'vuelta'] as const)
         await lanzar(e, 'crearDomicilio', { emprendimientoId: e, tipo, referencia: '', producto: 'Leche', valorProducto: tipo === 'compra' ? z.uno([25000, 25000, 0]) : z.uno([0, 0, 5000]), destinatario: { nombre: 'Rosa', telefono: '000 000 0020' }, recogida: PUNTOS.centro, entrega: PUNTOS.sur, indicaciones: '', quienPaga: z.uno(['destinatario', 'destinatario', 'emprendimiento'] as const), ...(z.si(0.1) && { otras: [otra(1)] }) })
@@ -131,6 +152,7 @@ export async function comparar(semilla: number) {
         case 'cotizado': await lanzar(dueno!, 'responderCotizacion', { domicilioId: d.id, version: d.cotizaciones.length + (z.si(0.05) ? 1 : 0), acepta: z.si(0.88), ...(z.si(0.9) && { parteEmprendimiento: z.uno([0, 2500, 7000, 9900]) }), motivo: 'Caro', ...(demas.length && { otras: demas.map((x) => ({ domicilioId: x.id, version: x.cotizaciones.length, parteEmprendimiento: 1500 })) }) }); break
         case 'aceptado': case 'asignado': case 'devolucion_en_curso':
           if (d.estado === 'aceptado' && z.si(0.4)) await lanzar(z.uno(moviles), z.si(0.8) ? 'ofertar' : 'retirarOferta', { domicilioId: d.id })
+          else if (d.estado === 'asignado' && z.si(d.destino === 'pendiente' ? 0.7 : 0.08)) await lanzar(quien, 'completarEntrega', { domicilioId: d.id, destinatario: { nombre: z.si(0.95) ? 'Beto' : '', telefono: z.si(0.95) ? '000 000 0300' : '12' }, entrega: z.si(0.93) ? z.uno(Object.values(PUNTOS)) : { direccion: 'Lejos', lat: 4.6, lng: -74 }, indicaciones: 'Piso 2', valorProducto: z.uno([0, 40000]) })
           else if (d.estado === 'asignado' && z.si(0.64)) await lanzar(quien, 'recoger', { domicilioId: d.id, ...(z.si(delEnvio(db, d).some((x) => cobroAlRecoger(db, x)) ? 0.85 : 0.1) && { cobro: { medio: z.uno(['efectivo', 'nequi'] as const), referencia: z.si(0.8) ? `C${i}` : '' } }), ...(d.tipo === 'compra' && z.si(0.9) && { compra: z.uno([18500, 25000, 26000]) }) })
           else if (d.estado === 'asignado' && z.si(0.4)) await lanzar(quien, 'reportarNovedad', { domicilioId: d.id, motivo: 'otro', detalle: 'Llueve' })
           else if (d.estado === 'devolucion_en_curso' && z.si(0.8)) await lanzar(quien, 'confirmarDevolucion', { domicilioId: d.id, prueba: z.uno([FOTO, { tipo: 'codigo' as const, valor: '1' }]) })

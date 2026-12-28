@@ -107,6 +107,10 @@ Una recogida, un domiciliario y hasta 5 entregas. Cada entrega es un domicilio p
 
 Quien no tiene cuenta entra con nombre, teléfono y dirección (`paginas/Invitado.tsx`). Es un emprendimiento con `invitado: true` y una clave que solo guarda ese navegador: si borra los datos o cierra la sesión, no puede volver a entrar. Puede enviar algo, encargar una compra o pedir una vuelta, y escoge quién paga. Como no tiene cuenta corriente, lo que le toque pagar se le cobra al recoger. En una compra, el domiciliario adelanta el dinero hasta el máximo autorizado y lo recupera al entregar.
 
+### Pedir solo un domiciliario
+
+Un negocio registrado pide que vaya alguien, sin decir a dónde (`pedirMovil`). No se cotiza: se ofrece enseguida a los móviles y la central asigna. El domiciliario anota la entrega, quién recibe y cuánto cobrar (`completarEntrega`), y sin eso no puede confirmar la recogida. El precio es la tarifa de la zona de entrega, que el negocio acepta al pedir; al anotarse, le llega un aviso con los valores. El domiciliario puede corregirla hasta que recoge. En los datos, `destino` queda `pendiente` y luego `registrado`.
+
 ### Notas de voz
 
 El domiciliario le habla a la central desde un servicio o desde *Avisos* (`paginas/movil/NotaVoz.tsx`), hasta un minuto y con el vehículo detenido. La central la oye en *Avisos → Notas* o dentro del pedido. El audio se guarda en la tabla `notas_voz`, sin dirección pública: `ver_nota` lo entrega solo a administración, a despacho y a quien lo envió. Al llegar una nota nueva se borran las de más de 30 días. No se transcriben. Sin señal, la nota queda guardada y se envía después.
@@ -132,6 +136,7 @@ La especificación deja estos puntos abiertos. La demo eligió una opción para 
 | Diferencias al liquidar | Quedan como saldo pendiente, con explicación |
 | Varias entregas | Máximo 5 por envío; ocupan un solo cupo del domiciliario |
 | Invitados | Máximo 3 pedidos abiertos; pagan al recoger |
+| Domiciliario sin destino | Cobra la tarifa de la zona, sin que la central la confirme |
 | Comisión y mensualidad | Apagadas hasta configurar un acuerdo |
 | Pago al móvil por servicio | No se calcula: falta definir la regla |
 
