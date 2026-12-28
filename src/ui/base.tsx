@@ -259,19 +259,3 @@ export const Telefono = ({ n }: { n: string }) => <a className="font-medium text
 export function Datos({ filas }: { filas: [string, ReactNode][] }) {
   return <dl className="superficie grid gap-y-2.5">{filas.map(([k, v]) => <div key={k} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3"><dt className="text-suave">{k}</dt><dd className="break-words font-medium">{v}</dd></div>)}</dl>
 }
-/** Tabla en computador. En celular cada fila es un bloque con sus datos rotulados. */
-export function Tabla({ columnas, filas, total }: { columnas: { t: string; num?: boolean }[]; filas: { id: string; celdas: ReactNode[] }[]; total?: ReactNode[] }) {
-  const fila = (id: string, celdas: ReactNode[], clase = '') => (
-    <tr key={id} className={`border-t border-borde max-md:grid max-md:gap-1 max-md:py-3 md:hover:bg-fondo ${clase}`}>
-      {celdas.map((c, i) => c === null || c === false || c === '' ? <td key={i} className="max-md:hidden" /> : (
-        <td key={i} data-t={i ? columnas[i].t : ''} className={`max-md:flex max-md:justify-between max-md:gap-4 md:py-2.5 md:pr-4 md:last:pr-0 max-md:not-first:before:shrink-0 max-md:not-first:before:text-suave max-md:not-first:before:content-[attr(data-t)] ${columnas[i].num ? 'text-right tabular-nums' : ''}`}><div>{c}</div></td>
-      ))}
-    </tr>
-  )
-  return (
-    <table className="w-full text-left text-sm max-md:block">
-      <thead className="max-md:sr-only"><tr>{columnas.map((c) => <th key={c.t} scope="col" className={`whitespace-nowrap pb-2 pr-4 text-xs font-medium text-suave last:pr-0 ${c.num ? 'text-right' : ''}`}>{c.t}</th>)}</tr></thead>
-      <tbody className="max-md:block">{filas.map((f) => fila(f.id, f.celdas))}{total && fila('total', total, 'font-semibold')}</tbody>
-    </table>
-  )
-}

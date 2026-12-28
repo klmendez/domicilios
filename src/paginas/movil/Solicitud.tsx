@@ -1,7 +1,7 @@
 // Un servicio que la central ofrece a todos los móviles: de dónde a dónde, a cuánto queda y cuánto vale.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Route, ShoppingBag } from 'lucide-react'
+import { HandCoins, Route, ShoppingBag } from 'lucide-react'
 import { RADIO_SECTOR_KM, cercania, cuposUsados, desvioKm, impedimentoMovil, recorridoKm, serviciosCercanos, ubicacionVigente } from '../../dominio/consultas'
 import type { ResumenServicio } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
@@ -70,6 +70,7 @@ export function DatosSolicitud({ s }: { s: ResumenServicio }) {
         <Punta letra="B" className="rounded-full bg-noche text-white" titulo={n > 1 ? `${n} entregas: ${[...new Set(s.destinos.map((x) => x.zona))].join(', ')}` : s.sinDestino ? 'Entrega por definir' : `Sector ${s.destino.zona}`} detalle={s.sinDestino ? 'La anotas tú al recoger' : n > 1 ? 'Las direcciones llegan al asignártelo' : 'La dirección llega al asignártelo'} lejos={null} sobre="" />
       </ol>
       {s.tipo && <p className="flex items-center gap-2 rounded-md bg-naranja-claro px-3 py-2 text-sm font-medium"><ShoppingBag size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-naranja-texto" /><span>{s.tipo === 'compra' ? `Pagas la compra, hasta ${pesos(s.compra ?? 0)}, y la recuperas al entregar.` : 'Es una vuelta o trámite.'}</span></p>}
+      {!!s.cobra && <p className="flex items-center gap-2 rounded-md bg-naranja-claro px-3 py-2 text-sm font-medium"><HandCoins size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-naranja-texto" /><span>Cobras {pesos(s.cobra)} del producto. El negocio puede pedirte que se los pagues al recoger.</span></p>}
       {lleva > 0 && <p className="flex items-center gap-2 rounded-md bg-azul-claro px-3 py-2 text-sm font-medium text-azul"><Route size={18} strokeWidth={1.9} aria-hidden className="shrink-0" />
         <span>Ya llevas {lleva}.{desvio !== null && (desvio < 0.3 ? ' Este te queda en el camino.' : ` Este te suma unos ${enKm(desvio)}.`)}</span></p>}
     </>
@@ -94,6 +95,7 @@ function Tarjeta({ s, total }: { s: ResumenServicio; total: number }) {
         <p className="font-semibold">{s.recogida.direccion}</p>
         <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3">{s.sinDestino ? <span className="font-semibold">Entrega por definir · {entreTarifas(db)}</span> : <span className="importe text-2xl">{pesos(s.tarifa)} COP</span>}{s.destinos.length > 1 && <span className="font-semibold">1 recogida · {s.destinos.length} entregas</span>}</p>
         {s.tipo && <p className="text-sm text-suave">{s.tipo === 'compra' ? `Pagas la compra, hasta ${pesos(s.compra ?? 0)}, y la recuperas al entregar.` : 'Es una vuelta o trámite.'}</p>}
+        {!!s.cobra && <p className="text-sm text-suave">Cobras {pesos(s.cobra)} del producto. El negocio puede pedirte que se los pagues al recoger.</p>}
       </div>
       <footer className="flex shrink-0 gap-2 border-t border-borde px-4 py-3 *:min-h-13">
         <Boton variante="secundario" className="min-w-0 flex-1 px-2! text-base!" onClick={pasar}>Pasar</Boton>

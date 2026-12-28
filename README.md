@@ -55,7 +55,7 @@ Los datos de conexión van en `.env.local`, que no se publica ni se sube a Git. 
 - **Los pedidos no se reciben como archivo de audio**: transcribirlos exige contratar un servicio y llamarlo desde el servidor, para no publicar su clave.
 - El mensaje escrito o pegado se interpreta en el propio equipo, con reglas. Puede equivocarse: lo que llena queda marcado para revisar y nada se envía solo.
 - El GPS funciona solo con la aplicación abierta en pantalla. El recorrido simulado siempre aparece rotulado y no existe en la versión conectada publicada.
-- Faltan: recuperación de contraseña por correo, logo de cada negocio, ganancias del domiciliario por servicio (la empresa no ha definido el pago), verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
+- Faltan: recuperación de contraseña por correo, logo de cada negocio, verificación en dos pasos, fotos de los documentos de los móviles, notificaciones push y consulta del historial antiguo.
 
 ## Configuración del mapa
 
@@ -105,7 +105,7 @@ Una recogida, un domiciliario y hasta 5 entregas. Cada entrega es un domicilio p
 
 ### Invitados
 
-Quien no tiene cuenta entra con nombre, teléfono y dirección (`paginas/Invitado.tsx`). Es un emprendimiento con `invitado: true` y una clave que solo guarda ese navegador: si borra los datos o cierra la sesión, no puede volver a entrar. Puede enviar algo, encargar una compra o pedir una vuelta, y escoge quién paga. Como no tiene cuenta corriente, lo que le toque pagar se le cobra al recoger. En una compra, el domiciliario adelanta el dinero hasta el máximo autorizado y lo recupera al entregar.
+Quien no tiene cuenta entra con nombre, teléfono y dirección (`paginas/Invitado.tsx`). Es un emprendimiento con `invitado: true` y una clave que solo guarda ese navegador: si borra los datos o cierra la sesión, no puede volver a entrar. Puede enviar algo, encargar una compra o pedir una vuelta, y escoge quién paga. Lo que le toque pagar se le cobra al recoger. En una compra, el domiciliario adelanta el dinero hasta el máximo autorizado y lo recupera al entregar.
 
 ### Pedir solo un domiciliario
 
@@ -121,6 +121,18 @@ Quien pide puede autorizar el primer precio que mande la central (`aceptarPrimer
 
 Las reglas viven en dos sitios: `motor.ts` (demo) y `supabase/migrations/` (servidor). Si cambias una, cambia la otra; `npm test` falla si dejan de coincidir.
 
+## La plata
+
+La central solo cobra una **cuota diaria** a cada móvil. El domicilio es del domiciliario y el producto es del negocio: ninguno pasa por la central. No hay comisiones, mensualidades ni liquidaciones.
+
+- **Cuota** (`cuotas`): cualquier persona de la central la fija en *Caja*. En cero no se cobra y todos pueden trabajar. Sin la cuota del día, que cambia a medianoche en Colombia, al móvil no le llegan solicitudes, pero termina lo que ya lleva. El móvil avisa que pagó y la central confirma; también puede registrar el pago ella misma, habilitarlo sin pago o quitarle el acceso.
+- **Contraentrega** (`rendiciones`): al recoger, el móvil escoge entre pagarle el producto al negocio de una vez, y recuperarlo al entregar, o llevárselo después. En los dos casos el negocio confirma que lo recibió. Si dice que no, sigue como pendiente y la central lo ve en *Faltantes*.
+- Quien envía y paga el domicilio se lo da al domiciliario al recoger.
+- Al entregar, el cliente le puede transferir al móvil, o el producto al negocio, que confirma si le llegó. Si el móvil ya había pagado el producto, todo es para él.
+- En una devolución, el negocio le paga el servicio al móvil y le repone lo que había adelantado. Si el pedido cambia de móvil después de recogido, quien lo recibe repone ese dinero al anterior.
+
+Las tablas `movimientos`, `liquidaciones`, `entregas_dinero` y los acuerdos quedan solo como historia.
+
 ## Reglas supuestas, por confirmar con la empresa
 
 La especificación deja estos puntos abiertos. La demo eligió una opción para poder funcionar:
@@ -129,16 +141,12 @@ La especificación deja estos puntos abiertos. La demo eligió una opción para 
 | --- | --- |
 | Zonas y tarifas | Cuatro círculos y precios inventados; se editan en Configuración |
 | Horario | Avisa fuera de horario, pero no bloquea |
-| Transferencias al entregar | Van a la central o al emprendimiento, y caja las verifica |
-| Efectivo | Lo guarda el móvil y queda debiéndolo a la central |
-| Devolución | Reemplaza la tarifa original por un cobro único al emprendimiento, que fija despacho |
-| Cancelación | Gratis antes de asignar; después solo la central, con cobro opcional |
-| Diferencias al liquidar | Quedan como saldo pendiente, con explicación |
+| Devolución | Reemplaza la tarifa original por un pago único al móvil, que fija despacho |
+| Cancelación | Gratis antes de asignar; después solo la central, con un pago opcional al móvil |
+| Cliente que no paga completo | Primero se cubre el domicilio; lo que falte es del producto |
 | Varias entregas | Máximo 5 por envío; ocupan un solo cupo del domiciliario |
 | Invitados | Máximo 3 pedidos abiertos; pagan al recoger |
 | Domiciliario sin destino | Cobra la tarifa de la zona, sin que la central la confirme |
-| Comisión y mensualidad | Apagadas hasta configurar un acuerdo |
-| Pago al móvil por servicio | No se calcula: falta definir la regla |
 
 ## Publicar
 

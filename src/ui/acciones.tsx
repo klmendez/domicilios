@@ -2,9 +2,9 @@
 import { ChevronRight } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import {
-  asignacionVigente, categoriaSolicitud, cotizacionActual, cuposUsados, delEnvio, distanciaKm, esInvitado, estadoMovil, impedimentoMovil, nombreMovil, nombreZona, porDecidirJuntas, saldoDestinatario, tienePermiso,
+  asignacionVigente, categoriaSolicitud, cotizacionActual, cuposUsados, delEnvio, distanciaKm, esInvitado, estadoMovil, impedimentoMovil, nombreMovil, nombreZona, porDecidirJuntas, productoAdelantado, saldoDestinatario, saldoProducto, tienePermiso,
 } from '../dominio/consultas'
-import type { Domicilio, Medio } from '../dominio/tipos'
+import type { Domicilio, Medio, Receptor } from '../dominio/tipos'
 import { useCuenta } from '../datos/sesion'
 import { Boton, CONTROL, Casilla, Dialogo, Dinero, EstadoDeMovil, FormPasos, Insignia, Lista, Nota, Opciones, Texto } from './base'
 import { MEDIOS, MOTIVOS, hace, km as enKm, pagador, pesos, tramo } from './formato'
@@ -192,7 +192,7 @@ function ResolverNovedad({ d, alCerrar }: PropsAccion) {
             opciones={[{ v: 'reintentar', t: 'Autorizar un nuevo intento' }, cierre === 'devolver' ? { v: 'devolver', t: 'Devolver a quien lo envió' } : { v: 'cancelar', t: 'Cancelar el servicio' }]} />
         </Fragment>,
         <Fragment key="2">
-          {conCobro && <Dinero etiqueta="Cobro total a quien lo pidió" valor={importe} alCambiar={setImporte} required
+          {conCobro && <Dinero etiqueta="Lo que el negocio le paga al domiciliario" valor={importe} alCambiar={setImporte} required
             ayuda={`Reemplaza los cobros anteriores del servicio.${d.cotizaciones.length ? ` El domicilio se cotizó en ${pesos(cotizacionActual(d)!.importe)}.` : ''} Escribe 0 si no se cobra.`} />}
           <Texto etiqueta={conCobro ? 'Nota' : 'Nota (opcional)'} valor={nota} alCambiar={setNota} required={conCobro} />
         </Fragment>,
@@ -210,7 +210,7 @@ function Cancelar({ d, alCerrar }: PropsAccion) {
       <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (await hacer('cancelar', { domicilioId: d.id, motivo, importe: importe ?? 0 }, 'Domicilio cancelado.')) alCerrar() }}>
         {delEnvio(db, d).length > 1 && <Nota>Solo se cancela la entrega para {d.destinatario.nombre}. Las demás siguen.</Nota>}
         <Texto etiqueta="Motivo" required valor={motivo} alCambiar={setMotivo} autoFocus />
-        {usuario.rol === 'central' && <Dinero etiqueta={`Cobro al ${esInvitado(db, d.emprendimientoId) ? 'invitado' : 'emprendimiento'} (opcional)`} valor={importe} alCambiar={setImporte} />}
+        {usuario.rol === 'central' && asignacionVigente(db, d.id) && <Dinero etiqueta={`Lo que ${esInvitado(db, d.emprendimientoId) ? 'el invitado' : 'el negocio'} le paga al domiciliario (opcional)`} valor={importe} alCambiar={setImporte} />}
         <Boton type="submit" variante="peligro">Cancelar el domicilio</Boton>
       </form>
     </Dialogo>
@@ -222,7 +222,9 @@ function RegistrarPago({ d, alCerrar }: PropsAccion) {
   const posterior = d.estado === 'entregado'
   const [importe, setImporte] = useState<number | null>(null)
   const [medio, setMedio] = useState<Medio>('nequi')
-  const [receptor, setReceptor] = useState<'central' | 'emprendimiento'>(posterior ? 'central' : 'emprendimiento')
+  // El negocio solo anota lo que le llega a él. Si el móvil ya le pagó el producto, lo que falta es del móvil.
+  const opciones = { ...(usuario.rol === 'central' && { movil: 'El domiciliario' }), ...(saldoProducto(db, d.id) > 0 && !productoAdelantado(db, d.id) && { emprendimiento: 'El negocio' }) }
+  const [receptor, setReceptor] = useState<Receptor>(posterior && usuario.rol === 'central' ? 'movil' : 'emprendimiento')
   const [referencia, setReferencia] = useState('')
   const [confirmado, setConfirmado] = useState(false)
   return (
@@ -234,10 +236,10 @@ function RegistrarPago({ d, alCerrar }: PropsAccion) {
           <Opciones etiqueta="Medio" columnas valor={medio} alCambiar={setMedio} opciones={(Object.keys(MEDIOS) as Medio[]).map((v) => ({ v, t: MEDIOS[v] }))} />
         </Fragment>,
         <Fragment key="2">
-          {posterior ? <Lista etiqueta="Quién lo recibió" valor={receptor} alCambiar={setReceptor} opciones={{ central: 'Central', emprendimiento: 'Emprendimiento' }} /> : <p>Lo recibió: <b className="font-semibold">el emprendimiento</b>.</p>}
+          {posterior && usuario.rol === 'central' ? <Lista etiqueta="Quién lo recibió" valor={receptor} alCambiar={setReceptor} opciones={opciones} /> : <p>Lo recibió: <b className="font-semibold">{usuario.rol === 'central' ? 'el negocio' : 'tu negocio'}</b>.</p>}
           <Texto etiqueta={medio === 'efectivo' ? 'Referencia (opcional)' : 'Referencia'} valor={referencia} alCambiar={setReferencia} required={medio !== 'efectivo'} />
           <Casilla etiqueta="Ya verifiqué que el dinero llegó" valor={confirmado} alCambiar={setConfirmado} />
-          {usuario.rol === 'central' && !tienePermiso(usuario, 'caja') && <Nota>Caja revisará los pagos sin verificar.</Nota>}
+          {usuario.rol === 'central' && !tienePermiso(usuario, 'caja') && <Nota>El negocio confirma los pagos sin verificar.</Nota>}
         </Fragment>,
       ]} />
     </Dialogo>

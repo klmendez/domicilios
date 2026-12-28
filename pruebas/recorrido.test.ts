@@ -49,12 +49,12 @@ describe('solicitud antes de asignarse', () => {
   it('el sector contiene la entrega sin coincidir con ella', () => {
     for (const p of Object.values(PUNTOS)) expect(distanciaKm(p, sector(p))).toBeLessThan(RADIO_SECTOR_KM)
     e.aceptado({ entrega: PUNTOS.sur })
-    const { destino } = serviciosOfertables(e.db, movil())[0]
+    const { destino } = serviciosOfertables(e.db, movil(), e.ahora)[0]
     expect([destino.lat, destino.lng]).not.toEqual([PUNTOS.sur.lat, PUNTOS.sur.lng])
   })
   it('dice cuánto suma a lo que ya lleva', () => {
     e.aceptado({ recogida: PUNTOS.centro, entrega: PUNTOS.bolivar })
-    const s = serviciosOfertables(e.db, movil())[0]
+    const s = serviciosOfertables(e.db, movil(), e.ahora)[0]
     expect(desvioKm(e.db, 'm-012', s)).toBeNull()
     e.recogido({ entrega: PUNTOS.centro })
     const extra = desvioKm(e.db, 'm-012', s)!

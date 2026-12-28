@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { asignacionVigente, categoriaSolicitud, clientesFrecuentes, paradas, rangoTarifas, saldoContraparte, saldoDestinatario, serviciosOfertables, tarifa, vistaPublica, zonaDe } from '../src/dominio/consultas'
+import { asignacionVigente, categoriaSolicitud, clientesFrecuentes, paradas, rangoTarifas, porRendir, saldoDestinatario, serviciosOfertables, tarifa, vistaPublica, zonaDe } from '../src/dominio/consultas'
 import { PUNTOS } from '../src/dominio/semilla'
 import type { Comandos } from '../src/dominio/tipos'
 import { Escenario, efectivo } from './ayudas'
@@ -16,7 +16,7 @@ describe('un negocio pide solo el domiciliario', () => {
     const id = pedir()
     expect(e.dom(id)).toMatchObject({ estado: 'aceptado', destino: 'pendiente', producto: 'Paquete' })
     expect(categoriaSolicitud(e.dom(id), e.ahora)).toBe('por-asignar')
-    expect(serviciosOfertables(e.db, movil())[0]).toMatchObject({ id, sinDestino: true, tarifa: 0, negocio: expect.any(String), destino: { zona: 'Por definir' } })
+    expect(serviciosOfertables(e.db, movil(), e.ahora)[0]).toMatchObject({ id, sinDestino: true, tarifa: 0, negocio: expect.any(String), destino: { zona: 'Por definir' } })
     expect(e.db.notificaciones.some((n) => n.para === 'm-012' && n.texto.startsWith('Nuevo servicio disponible'))).toBe(true)
     expect(() => e.hacer('c-despacho', 'cotizar', { domicilioId: id, importe: 5000 })).toThrow('aún no tiene destino')
     e.hacer('m-012', 'ofertar', { domicilioId: id })
@@ -38,15 +38,14 @@ describe('un negocio pide solo el domiciliario', () => {
     expect(paradas(e.db, 'm-012').map((p) => p.tipo)).toEqual(['recogida', 'entrega'])
     e.hacer('m-012', 'recoger', { domicilioId: id })
     e.entregar(id, [efectivo(30000 + zona.tarifa)])
-    expect(saldoContraparte(e.db, 'emprendimiento', 'e-postres')).toBe(-30000)
-    expect(saldoContraparte(e.db, 'movil', 'm-012')).toBe(30000 + zona.tarifa)
+    expect(porRendir(e.db, 'm-012')).toMatchObject([{ domicilioId: id, emprendimientoId: 'e-postres', importe: 30000 }])
   })
   it('puede corregirla antes de recoger, sin cobrar dos veces', () => {
     const id = pedir({ quienPaga: 'emprendimiento' }); e.asignar(id)
     anotar(id, { valorProducto: 30000 }); anotar(id, { valorProducto: 20000, entrega: PUNTOS.sur })
     expect(saldoDestinatario(e.db, id)).toBe(20000)
     expect(e.dom(id).cotizaciones).toHaveLength(2)
-    e.hacer('m-012', 'recoger', { domicilioId: id })
+    e.hacer('m-012', 'recoger', { domicilioId: id, cobro: { medio: 'efectivo' } })
     expect(() => anotar(id)).toThrow('cambió de estado')
   })
   it('solo la anota quien lo lleva, y nunca en un pedido que ya traía su destino', () => {

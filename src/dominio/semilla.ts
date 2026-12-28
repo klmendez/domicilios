@@ -4,7 +4,8 @@ import { asignacionVigente } from './consultas'
 import { ejecutar } from './motor'
 import type { Comandos, Db, Punto, TipoComando } from './tipos'
 
-export const VERSION_DB = 1
+/** Cambia cuando los datos guardados antes ya no sirven. */
+export const VERSION_DB = 2
 const MIN = 60_000
 const DIA = 86_400_000
 
@@ -27,8 +28,8 @@ export function crearSemilla(ahora: number): Db {
 
   let db: Db = {
     version: VERSION_DB,
-    consecutivo: { domicilio: 100, liquidacion: 0, movil: 31 },
-    configuracion: { limitePorMovil: 3, vigenciaCotizacionMin: 30, vigenciaEnlaceHoras: 48, abre: '07:00', cierra: '21:00' },
+    consecutivo: { domicilio: 100, movil: 31 },
+    configuracion: { limitePorMovil: 3, vigenciaCotizacionMin: 30, vigenciaEnlaceHoras: 48, abre: '07:00', cierra: '21:00', cuotaDiaria: 0 },
     zonas: [
       { id: 'z-centro', nombre: 'Centro', lat: 2.4419, lng: -76.6063, radioKm: 1.6, tarifa: 6000, activa: true },
       { id: 'z-norte', nombre: 'Norte', lat: 2.4745, lng: -76.5832, radioKm: 3.2, tarifa: 9000, activa: true },
@@ -57,8 +58,8 @@ export function crearSemilla(ahora: number): Db {
       },
       { id: 'e-moda', nombre: 'Tejidos Pubenza', punto: PUNTOS.occidente, direcciones: [] },
     ],
-    domicilios: [], ofertas: [], asignaciones: [], eventos: [], cargos: [], pagos: [], entregas: [],
-    movimientos: [], liquidaciones: [], notificaciones: [], auditoria: [], procesados: {},
+    domicilios: [], ofertas: [], asignaciones: [], eventos: [], cargos: [], pagos: [], cuotas: [], rendiciones: [],
+    notificaciones: [], auditoria: [], procesados: {},
   }
 
   function movil(id: string, codigo: string, placa: string, licencia: number, soat: number) {
@@ -103,20 +104,20 @@ export function crearSemilla(ahora: number): Db {
     abono: { importe: 20000, medio: 'nequi', referencia: 'NQ-1001', confirmado: true },
   }, 3000)
   asignar(d101, 'm-012')
-  hacer('m-012', 'recoger', { domicilioId: d101 }, 12)
+  hacer('m-012', 'recoger', { domicilioId: d101, cobro: { medio: 'efectivo' } }, 12)
   hacer('m-012', 'entregar', {
     domicilioId: d101, recaudos: [{ medio: 'efectivo', importe: 34000, receptor: 'movil', referencia: '' }],
     prueba: { tipo: 'foto', valor: IMAGEN_FICTICIA }, nota: '',
   }, 18)
 
-  // DOM-102: entregado con una transferencia que caja aún debe verificar.
+  // DOM-102: entregado. Le transfirieron el producto al negocio, que aún debe confirmarlo.
   const d102 = hastaAceptar('e-moda', 9000, {
     referencia: 'TP-14', producto: 'Ruana tejida', valorProducto: 85000, destinatario: { nombre: 'Cliente Dos', telefono: '000 000 0102' },
   })
   asignar(d102, 'm-023')
   hacer('m-023', 'recoger', { domicilioId: d102 }, 10)
   hacer('m-023', 'entregar', {
-    domicilioId: d102, recaudos: [{ medio: 'nequi', importe: 94000, receptor: 'central', referencia: 'NQ-2040' }],
+    domicilioId: d102, recaudos: [{ medio: 'nequi', importe: 85000, receptor: 'emprendimiento', referencia: 'NQ-2040' }, { medio: 'efectivo', importe: 9000, receptor: 'movil', referencia: '' }],
     prueba: { tipo: 'foto', valor: IMAGEN_FICTICIA }, nota: '',
   }, 25)
 
@@ -126,7 +127,8 @@ export function crearSemilla(ahora: number): Db {
     abono: { importe: 20000, medio: 'nequi', referencia: 'NQ-1007', confirmado: true },
   })
   asignar(d103, 'm-012')
-  hacer('m-012', 'recoger', { domicilioId: d103 }, 9)
+  // Contraentrega: el móvil le paga el producto al negocio y lo recupera al entregar.
+  hacer('m-012', 'recoger', { domicilioId: d103, pagaProducto: true }, 9)
   db.domicilios.find((d) => d.id === d103)!.seguimiento!.token = 'demo-en-camino'
 
   const d104 = hastaAceptar('e-moda', 6000, {
@@ -155,6 +157,11 @@ export function crearSemilla(ahora: number): Db {
     rol: 'movil', nombre: 'Móvil Aspirante', correo: 'aspirante@demo.invalid', telefono: '000 000 0024', identificacion: 'DEMO-032',
     placa: 'DEM04D', licencia: { numero: 'LIC-032', vence: ahora + 500 * DIA }, soat: { numero: 'SOAT-032', vence: ahora + 150 * DIA },
   }, 1)
+
+  // La cuota es de ejemplo. Dos móviles ya la pagaron hoy.
+  reloj = ahora
+  hacer('c-caja', 'fijarCuota', { importe: 5000 }, 0)
+  for (const movilId of ['m-012', 'm-023']) hacer('c-caja', 'habilitarMovil', { movilId, como: 'pagada', medio: 'efectivo' }, 0)
 
   const ubicar = (id: string, lat: number, lng: number, haceSeg: number) => {
     const t = ahora - haceSeg * 1000

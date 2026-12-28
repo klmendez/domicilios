@@ -52,15 +52,14 @@ export const ESTADOS_MOVIL: Record<EstadoMovil, string> = {
   disponible: 'Disponible', ocupado: 'En servicio', sin_senal: 'Sin señal', desconectado: 'Desconectado',
 }
 export const MEDIOS: Record<Medio, string> = { efectivo: 'Efectivo', nequi: 'Nequi', daviplata: 'Daviplata', transferencia: 'Transferencia' }
-export const RECEPTORES: Record<Receptor, string> = { movil: 'Móvil', central: 'Central', emprendimiento: 'Emprendimiento' }
+export const RECEPTORES: Record<Receptor, string> = { movil: 'El domiciliario', emprendimiento: 'El negocio' }
 export const SUBROLES: Record<Subrol, string> = { administracion: 'Administración', despacho: 'Despacho', caja: 'Caja' }
 export const PAGADORES: Record<QuienPaga, string> = { destinatario: 'Destinatario', emprendimiento: 'Emprendimiento', mixto: 'Entre los dos' }
-/** Quién paga el domicilio, dicho para quien lo lee. Un invitado paga cuando recogen; un negocio lo suma a su cuenta. */
+/** Quién paga el domicilio, dicho para quien lo lee. Quien envía le paga al domiciliario cuando recoge. */
 export function pagador(db: Db, d: Domicilio, u: Usuario) {
-  const invitado = esInvitado(db, d.emprendimientoId)
   if (d.quienPaga === 'destinatario') return 'el destinatario'
   if (d.quienPaga === 'mixto') return 'entre los dos'
-  return u.id === d.emprendimientoId ? (invitado ? 'tú, al recoger' : 'tú') : invitado ? 'el invitado, al recoger' : 'el emprendimiento'
+  return u.id === d.emprendimientoId ? 'tú, al recoger' : esInvitado(db, d.emprendimientoId) ? 'el invitado, al recoger' : 'el negocio, al recoger'
 }
 /** "entre $5.000 y $9.000", cuando el precio depende de a dónde vaya. */
 export function entreTarifas(db: Db) {

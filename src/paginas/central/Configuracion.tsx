@@ -23,7 +23,8 @@ export function Configuracion({ volver }: { volver?: string }) {
 
 function Empresa() {
   const { db, hacer } = useCuenta()
-  const [c, setC] = useState(db.configuracion)
+  const { cuotaDiaria: _, ...inicial } = db.configuracion
+  const [c, setC] = useState(inicial)
   const numero = (k: 'limitePorMovil' | 'vigenciaCotizacionMin' | 'vigenciaEnlaceHoras') => ({ type: 'number', min: 1, required: true, valor: String(c[k] || ''), alCambiar: (v: string) => setC({ ...c, [k]: Number(v) }) })
   return (
     <form className="flex grow flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void hacer('guardarConfiguracion', c, 'Configuración guardada.') }}>

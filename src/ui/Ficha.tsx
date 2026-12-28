@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, Link2, Link2Off, Mic, Phone, ShieldCheck, St
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, nombreMovil, notasDeVoz, porDecidirJuntas, quienPide, saldoCargo, saldoDestinatario, sinDestino, tienePermiso, ubicacionVigente,
+  ESTADOS_CERRADOS, asignacionVigente, compraPorRegistrar, cotizacionActual, delEnvio, esInvitado, estadoMovil, faltante, nombreMovil, notasDeVoz, porDecidirJuntas, porRendirDe, productoAdelantado, quienPide, saldoCargo, saldoDestinatario, saldoProducto, sinDestino, tienePermiso, ubicacionVigente,
 } from '../dominio/consultas'
 import type { Domicilio } from '../dominio/tipos'
 import { conServidor, leerPrueba } from '../datos/servidor'
@@ -18,7 +18,7 @@ import { FilaNota } from './notas'
 import { Fila, Paginas } from './pantalla'
 import { Progreso, Trayecto } from './Trayecto'
 
-const CONCEPTOS = { producto: 'Producto', domicilio: 'Domicilio', devolucion: 'Devolución', cancelacion: 'Cancelación', comision: 'Comisión', mensualidad: 'Mensualidad' }
+const CONCEPTOS = { producto: 'Producto', domicilio: 'Domicilio', devolucion: 'Devolución', cancelacion: 'Cancelación' }
 
 /** Marcas y líneas del mapa para un servicio. */
 export function useMapaServicio(d: Domicilio | undefined, alternativas = true) {
@@ -61,12 +61,12 @@ export function useAccionesDomicilio(d: Domicilio): { accion: Accion; texto: str
   const cerrado = ESTADOS_CERRADOS.includes(d.estado)
   const principal = !esCentral || despacho ? accionPendiente(d, esCentral ? 'central' : 'emprendimiento', db.ofertas.filter((o) => o.domicilioId === d.id).length, ahora) : null
   const puedeCancelar = ['solicitado', 'cotizado', 'aceptado', 'rechazado', ...(esCentral ? ['asignado'] : [])].includes(d.estado) && (!esCentral || despacho)
-  const puedeAbonar = !cerrado && !d.tipo && d.valorProducto > 0 && (!esCentral || despacho || caja)
+  const puedeAbonar = !cerrado && !d.tipo && d.valorProducto > 0 && !productoAdelantado(db, d.id) && (!esCentral || despacho || caja)
   return [
     ...(principal ? [{ ...principal, clase: 'principal' as const }] : []),
     ...(despacho && !sinDestino(d) && principal?.accion !== 'cotizar' && ['cotizado', 'aceptado'].includes(d.estado) ? [{ accion: 'cotizar' as const, texto: 'Cambiar precio', clase: 'otra' as const }] : []),
     ...(despacho && ['asignado', 'recogido', 'devolucion_en_curso'].includes(d.estado) ? [{ accion: 'asignar' as const, texto: 'Reasignar', clase: 'otra' as const }] : []),
-    ...(puedeAbonar || (d.estado === 'entregado' && caja && saldoDestinatario(db, d.id) > 0) ? [{ accion: 'pago' as const, texto: d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono', clase: 'otra' as const }] : []),
+    ...(puedeAbonar || (d.estado === 'entregado' && (caja ? saldoDestinatario(db, d.id) > 0 : !esCentral && saldoProducto(db, d.id) > 0 && !productoAdelantado(db, d.id))) ? [{ accion: 'pago' as const, texto: d.estado === 'entregado' ? 'Registrar pago' : 'Registrar abono', clase: 'otra' as const }] : []),
     ...(puedeCancelar ? [{ accion: 'cancelar' as const, texto: 'Cancelar', clase: 'peligro' as const }] : []),
   ]
 }
@@ -88,7 +88,7 @@ export function UltimaNota({ d }: { d: Domicilio }) {
 }
 export function NotaEstado({ d }: { d: Domicilio }) {
   const { db, usuario, ahora, hacer } = useCuenta()
-  const saldo = saldoDestinatario(db, d.id), novedad = d.novedades.at(-1)
+  const saldo = saldoDestinatario(db, d.id), falta = faltante(db, d.id), novedad = d.novedades.at(-1)
   if (usuario.rol === 'emprendimiento' && d.estado === 'solicitado') return <OpcionCotizacion activa={!!d.aceptarPrimeraCotizacion}
     mixto={porDecidirJuntas(db, d).some((x) => x.quienPaga === 'mixto')} cambiar={() => hacer('preferenciaCotizacion', { domicilioId: d.id, activar: !d.aceptarPrimeraCotizacion })} />
   if (usuario.rol === 'central' && d.estado === 'cotizado') {
@@ -100,8 +100,9 @@ export function NotaEstado({ d }: { d: Domicilio }) {
   if (sinDestino(d) && (d.estado === 'aceptado' || d.estado === 'asignado')) return <Nota>{d.estado === 'aceptado' ? 'Los domiciliarios ya pueden ofrecerse. ' : ''}La entrega la anota el domiciliario al recoger. El domicilio cuesta {entreTarifas(db)}, según la zona.</Nota>
   if (d.estado === 'novedad' && novedad) return <Nota tono="rojo" icono={ICONO.novedades}><b className="font-semibold">{MOTIVOS[novedad.motivo]}.</b> {novedad.detalle}</Nota>
   if (d.estado === 'cancelado') return <Nota tono="gris">La solicitud se canceló. {db.eventos.filter((x) => x.domicilioId === d.id).at(-1)?.detalle}</Nota>
-  if (d.estado === 'entregado') return saldo > 0
-    ? <Nota tono="ambar" icono={ICONO.novedades}>Entregado con una diferencia: faltan <b className="font-semibold">{pesos(saldo)}</b> por recaudar.</Nota>
+  if (d.estado === 'entregado') return falta > 0
+    ? <Nota tono="ambar" icono={ICONO.novedades}>Entregado con una diferencia: faltan <b className="font-semibold">{pesos(falta)}</b> por recaudar.</Nota>
+    : saldo > 0 ? <Nota tono="ambar">Entregado. {usuario.rol === 'emprendimiento' ? 'Confirma en Cobro si te llegaron' : 'El negocio debe confirmar que le llegaron'} <b className="font-semibold">{pesos(saldo)}</b>.</Nota>
     : <Nota tono="verde" icono={Check}>Entregado y cobrado por completo.</Nota>
   return null
 }
@@ -200,7 +201,10 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
   const cargos = db.cargos.filter((c) => c.domicilioId === d.id && !c.anulado)
   const pagos = db.pagos.filter((p) => p.domicilioId === d.id)
   const cotizacion = cotizacionActual(d)
-  const puedeRevisar = (tipo: string) => tienePermiso(usuario, 'caja') || (usuario.rol === 'emprendimiento' && tipo === 'abono')
+  // Cada quien confirma lo que le llega a él.
+  const mio = usuario.rol === 'emprendimiento'
+  const puedeRevisar = (receptor: string) => tienePermiso(usuario, 'caja') || (mio && receptor === 'emprendimiento')
+  const rendiciones = db.rendiciones.filter((r) => r.domicilioId === d.id), enManos = porRendirDe(db, d)
   const fila = 'flex justify-between gap-4 py-2 text-sm'
   const invitado = esInvitado(db, d.emprendimientoId)
   return (
@@ -210,7 +214,7 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
       <ul className="mt-1 divide-y divide-borde">
         {cargos.map((c) => (
           <li key={c.id} className={fila}>
-            <span>{CONCEPTOS[c.concepto]}<span className="text-suave"> · paga {c.deudor === 'emprendimiento' && invitado ? 'el invitado' : c.deudor}</span></span>
+            <span>{CONCEPTOS[c.concepto]}<span className="text-suave"> · paga {c.deudor === 'destinatario' ? 'el destinatario' : mio ? 'tú' : invitado ? 'el invitado' : 'el negocio'}</span></span>
             <span className="text-right tabular-nums"><span className="font-semibold">{pesos(c.importe)}</span>{c.deudor === 'destinatario' && saldoCargo(db, c) !== c.importe && <span className="block text-suave">faltan {pesos(saldoCargo(db, c))}</span>}</span>
           </li>
         ))}
@@ -220,8 +224,8 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
         {compraPorRegistrar(db, d) && !ESTADOS_CERRADOS.includes(d.estado) && <li className={`${fila} text-suave`}><span>Compra · lo que cueste</span><span>hasta {pesos(d.valorProducto)}</span></li>}
         {pagos.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <span><span className={`font-semibold tabular-nums ${p.estado === 'verificado' ? 'text-verde-texto' : ''}`}>{p.estado === 'verificado' && '− '}{pesos(p.importe)}</span> · {MEDIOS[p.medio]} {p.referencia}<span className="block text-suave">Lo recibió: {RECEPTORES[p.receptor].toLowerCase()} · {fechaHora(p.fecha)}</span></span>
-            {p.estado === 'informado' && puedeRevisar(p.tipo) ? (
+            <span><span className={`font-semibold tabular-nums ${p.estado === 'verificado' ? 'text-verde-texto' : ''}`}>{p.estado === 'verificado' && '− '}{pesos(p.importe)}</span> · {MEDIOS[p.medio]} {p.referencia}<span className="block text-suave">Lo recibió: {mio && p.receptor === 'emprendimiento' ? 'tú' : RECEPTORES[p.receptor].toLowerCase()} · {fechaHora(p.fecha)}</span></span>
+            {p.estado === 'informado' && puedeRevisar(p.receptor) ? (
               <span className="flex gap-2">
                 <Boton variante="accion" onClick={() => hacer('revisarPago', { pagoId: p.id, verificar: true }, 'Pago verificado.')}>Verificar</Boton>
                 <Boton variante="peligro" onClick={() => hacer('revisarPago', { pagoId: p.id, verificar: false }, 'Pago rechazado.')}>Rechazar</Boton>
@@ -229,6 +233,18 @@ function Cobro({ d, saldo }: { d: Domicilio; saldo: number }) {
             ) : <Insignia tono={p.estado === 'verificado' ? 'verde' : p.estado === 'informado' ? 'ambar' : 'rojo'}>{{ informado: 'Por verificar', verificado: 'Verificado', rechazado: 'Rechazado' }[p.estado]}</Insignia>}
           </li>
         ))}
+        {rendiciones.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span><span className="font-semibold tabular-nums">{pesos(r.importe)}</span> · del domiciliario {mio ? 'a ti' : 'al negocio'}<span className="block text-suave">{r.momento === 'recoger' ? 'Pagó el producto al recoger' : 'Lo cobró al entregar'} · {fechaHora(r.fecha)}</span></span>
+            {r.estado === 'informada' && mio ? (
+              <span className="flex gap-2">
+                <Boton variante="accion" onClick={() => hacer('revisarRendicion', { rendicionIds: [r.id], confirmar: true }, 'Confirmado.')}>Me llegó</Boton>
+                <Boton variante="peligro" onClick={() => hacer('revisarRendicion', { rendicionIds: [r.id], confirmar: false }, 'La central se enteró de que no te llegó.')}>No</Boton>
+              </span>
+            ) : <Insignia tono={({ informada: 'ambar', confirmada: 'verde', rechazada: 'rojo', devuelta: 'gris' } as const)[r.estado]}>{{ informada: 'Por confirmar', confirmada: 'Recibido', rechazada: 'No recibido', devuelta: 'Devuelto' }[r.estado]}</Insignia>}
+          </li>
+        ))}
+        {enManos > 0 && <li className={fila}><span>Lo tiene el domiciliario<span className="block text-suave">Debe entregarlo {mio ? 'a ti' : 'al negocio'}</span></span><span className="font-semibold tabular-nums text-naranja-texto">{pesos(enManos)}</span></li>}
       </ul>
     </section>
   )

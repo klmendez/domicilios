@@ -1,6 +1,6 @@
 import { MapPinned, Navigation, Route, Satellite, TriangleAlert } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { cobroAlRecoger, compraPorRegistrar, distanciaKm, saldoDestinatario, sinDestino, ubicacionVigente, type Parada } from '../../dominio/consultas'
+import { Link, useNavigate } from 'react-router-dom'
+import { cobroAlRecoger, compraPorRegistrar, distanciaKm, saldoDestinatario, sinDestino, tieneAcceso, ubicacionVigente, type Parada } from '../../dominio/consultas'
 import { conServidor } from '../../datos/servidor'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Interruptor, Nota, Opciones, claseBoton } from '../../ui/base'
@@ -43,15 +43,16 @@ export function ControlGps() {
 
 /** Disponible o no, con un toque. */
 export function Disponibilidad({ enInicio = false }: { enInicio?: boolean }) {
-  const { db, usuario } = useCuenta()
+  const { db, usuario, ahora } = useCuenta()
   const m = db.moviles.find((x) => x.id === usuario.id)!
-  const estado = m.disponible ? 'Estás disponible' : 'No disponible'
+  const acceso = tieneAcceso(db, m.id, ahora), activo = m.disponible && acceso
+  const estado = activo ? 'Estás disponible' : 'No disponible'
   if (enInicio) return (
     <div className="jornada-movil flex min-h-11 shrink-0 items-center justify-between gap-2">
       <h1 className="text-xl font-bold tracking-tight text-noche lg:text-2xl">Móvil {m.codigo}</h1>
       <div className="flex items-center gap-3">
-        <span aria-live="polite" className={`flex items-center gap-1.5 text-sm font-semibold ${m.disponible ? 'text-verde-texto' : 'text-suave'}`}>
-          <span aria-hidden className={`size-2 rounded-full ${m.disponible ? 'bg-verde' : 'bg-control'}`} />
+        <span aria-live="polite" className={`flex items-center gap-1.5 text-sm font-semibold ${activo ? 'text-verde-texto' : 'text-suave'}`}>
+          <span aria-hidden className={`size-2 rounded-full ${activo ? 'bg-verde' : 'bg-control'}`} />
           {estado}
         </span>
         <InterruptorDisponible sinAviso />
@@ -60,15 +61,17 @@ export function Disponibilidad({ enInicio = false }: { enInicio?: boolean }) {
   )
   return (
     <div className="flex items-center justify-between gap-4">
-      <div><p className="text-base font-bold">{m.disponible ? 'Estás disponible' : 'No estás disponible'}</p><p className="text-sm text-suave">{m.disponible ? 'La central puede asignarte servicios.' : 'Actívate para recibir servicios.'}</p></div>
+      <div><p className="text-base font-bold">{activo ? 'Estás disponible' : 'No estás disponible'}</p><p className="text-sm text-suave">{activo ? 'La central puede asignarte servicios.' : acceso ? 'Actívate para recibir servicios.' : 'Paga la cuota de hoy para recibir servicios.'}</p></div>
       <InterruptorDisponible />
     </div>
   )
 }
 function InterruptorDisponible({ sinAviso = false }: { sinAviso?: boolean }) {
-  const { db, usuario, hacer } = useCuenta()
-  const { disponible } = db.moviles.find((x) => x.id === usuario.id)!
-  return <Interruptor etiqueta="Disponible para recibir servicios" activo={disponible} alCambiar={() => hacer('cambiarDisponibilidad', { disponible: !disponible }, sinAviso ? undefined : disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
+  const { db, usuario, ahora, hacer } = useCuenta()
+  const navegar = useNavigate()
+  const acceso = tieneAcceso(db, usuario.id, ahora)
+  const disponible = db.moviles.find((x) => x.id === usuario.id)!.disponible && acceso
+  return <Interruptor etiqueta="Disponible para recibir servicios" activo={disponible} alCambiar={() => !acceso ? navegar('/cuenta/cuota') : hacer('cambiarDisponibilidad', { disponible: !disponible }, sinAviso ? undefined : disponible ? 'Ya no recibirás servicios nuevos.' : 'Estás disponible.')} />
 }
 /** Cuánto falta para un punto desde donde está el móvil ahora. Con la ubicación vieja no se dice nada. */
 export function useFalta() {

@@ -1,7 +1,7 @@
 // Ubicación del móvil: real con watchPosition mientras la app está visible, o un recorrido
 // simulado para la demo que siempre se guarda marcado como simulado.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { paradas, paradasPendientes, serviciosActivos, ubicacionVigente, type Parada } from '../../dominio/consultas'
+import { paradas, paradasPendientes, serviciosActivos, tieneAcceso, ubicacionVigente, type Parada } from '../../dominio/consultas'
 import { despachar } from '../../datos/almacen'
 import { useCuenta } from '../../datos/sesion'
 import { avanzar, type Coordenada } from '../../mapa/geometria'
@@ -30,8 +30,8 @@ export function ProveedorGps({ children }: { children: ReactNode }) {
   const [enMarcha, setEnMarcha] = useState(false)
   const [primero, setPrimero] = useState<string | null>(null)
   const m = db.moviles.find((x) => x.id === usuario.id)!
-  // RO06: solo se comparte disponible o en servicio.
-  const permitido = m.disponible || serviciosActivos(db, usuario.id).length > 0
+  // RO06: solo se comparte disponible o en servicio. Sin la cuota de hoy no está disponible.
+  const permitido = (m.disponible && tieneAcceso(db, m.id, ahora)) || serviciosActivos(db, usuario.id).length > 0
   const modo: ModoGps = permitido ? fuente : 'apagado'
   const setModo = (m: ModoGps) => { setFuente(m === 'simulado' ? 'simulado' : 'real'); setIntento((i) => i + 1) }
   const actualizar = () => setIntento((i) => i + 1)

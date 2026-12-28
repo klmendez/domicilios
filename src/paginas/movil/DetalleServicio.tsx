@@ -1,15 +1,15 @@
-import { ListChecks, Mic, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
+import { HandCoins, ListChecks, Mic, Navigation, PackageCheck, PackageX, Phone, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { ESTADOS_CERRADOS, cobroAlRecoger, compraPorRegistrar, delEnvio, esInvitado, historialMovil, saldoDestinatario, serviciosActivos, sinDestino } from '../../dominio/consultas'
-import type { Domicilio, Medio, MotivoNovedad, Prueba } from '../../dominio/tipos'
+import { ESTADOS_CERRADOS, cobroAlRecoger, compraPorRegistrar, cuentaDevolucion, delEnvio, esInvitado, historialMovil, porRendir, productoAdelantado, rendicionesVivas, saldoDestinatario, saldoProducto, serviciosActivos, sinDestino } from '../../dominio/consultas'
+import type { Domicilio, Medio, MotivoNovedad, Prueba, Receptor } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { PantallaEstado } from '../../ui/Armazon'
 import { Boton, Datos, Dinero, Lista, Nota, Opciones, Texto, claseBoton, useEscritorio } from '../../ui/base'
 import { useMapaServicio } from '../../ui/Ficha'
 import { MEDIOS, MOTIVOS, SERVICIOS, pesos } from '../../ui/formato'
-import { Acciones, Exito, Fila, Pantalla } from '../../ui/pantalla'
+import { Acciones, Exito, Fila, Llamado, Pantalla } from '../../ui/pantalla'
 import { CapturaPrueba } from '../../ui/Prueba'
 import { Progreso, Trayecto } from '../../ui/Trayecto'
 import { Pedido, coloresPedidos } from '../../ui/pedido'
@@ -30,10 +30,11 @@ function Buscar() {
   // El acceso termina con el servicio: solo se confirma el cierre, sin datos del pedido.
   const cerrado = historialMovil(db, usuario.id).find((x) => x.domicilioId === id && ESTADOS_CERRADOS.includes(x.estado))
   if (!cerrado) return <PantallaEstado icono={PackageX} titulo="Servicio no disponible" accion={<Link to="/servicios" className={claseBoton()}>Ver mis servicios</Link>}>Terminó o ya no está asignado a ti.</PantallaEstado>
-  const sigue = lista[0]
+  const sigue = lista[0], debe = porRendir(db, usuario.id).find((x) => x.domicilioId === id)
   return (
     <Pantalla titulo={cerrado.codigo} volver="/" pie={<Acciones><Link to={sigue ? `/domicilio/${sigue.domicilio.id}` : '/'} className={claseBoton()}>{sigue ? `Seguir: ${VERBO[sigue.tipo].toLowerCase()} ${sigue.domicilio.codigo}` : 'Volver al inicio'}</Link></Acciones>}>
       <Exito titulo={cerrado.estado === 'entregado' ? 'Entrega registrada' : 'Servicio terminado'}>{cerrado.recaudado > 0 ? `Recaudaste ${pesos(cerrado.recaudado)}.` : `${cerrado.codigo} ya no está en tu lista.`}</Exito>
+      {debe && <Llamado a="/cuenta/negocios" icono={HandCoins} accion="Ver">Entrégale {pesos(debe.importe)} a {debe.negocio}</Llamado>}
       {sigue && <div className="superficie"><p className="text-sm text-suave">Tu siguiente parada</p><p className="font-semibold">{sigue.punto.direccion}</p></div>}
     </Pantalla>
   )
@@ -125,32 +126,47 @@ function Recoger({ d }: { d: Domicilio }) {
   const negocio = useNegocio(d)
   const { paquetes, cobro, compra } = useRecogida(d)
   const [medio, setMedio] = useState<Medio>('efectivo')
-  const [referencia, setReferencia] = useState('')
   const [costo, setCosto] = useState<number | null>(null)
   const caro = compra && costo !== null && costo > d.valorProducto
-  const falta = (cobro > 0 && medio !== 'efectivo' && !referencia.trim()) || (compra && (!costo || caro))
+  // El producto que se cobra al entregar: quien lo vende puede pedir la plata de una vez.
+  const cobrables = compra ? [] : paquetes.filter((x) => saldoProducto(db, x.id) > 0 && !productoAdelantado(db, x.id))
+  const producto = cobrables.reduce((s, x) => s + saldoProducto(db, x.id), 0)
+  const adelantado = paquetes.filter((x) => productoAdelantado(db, x.id)).flatMap((x) => rendicionesVivas(db, x.id)).reduce((s, r) => s + r.importe, 0)
+  const sinConfirmar = cobrables.some((x) => db.pagos.some((p) => p.domicilioId === x.id && p.estado === 'informado'))
+  const [pago, setPago] = useState<'' | 'ahora' | 'despues'>('')
+  const paga = producto > 0 && !sinConfirmar && pago === 'ahora'
+  // Dos cobros distintos van en dos pasos, para no confundirlos.
+  const [segundo, setSegundo] = useState(false)
+  const conPasos = cobro > 0 && producto > 0, verCobro = cobro > 0 && !(conPasos && segundo), verProducto = !conPasos || segundo
+  const falta = (producto > 0 && !sinConfirmar && !pago) || (compra && (!costo || caro))
   async function confirmar() {
+    if (conPasos && !segundo) return setSegundo(true)
     if (falta) return
-    const datos = { domicilioId: d.id, ...(cobro > 0 && { cobro: { medio, referencia } }), ...(compra && { compra: costo! }) }
+    const datos = { domicilioId: d.id, ...(cobro > 0 && { cobro: { medio } }), ...(paga && { pagaProducto: true }), ...(compra && { compra: costo! }) }
     if (await hacer('recoger', datos, compra ? 'Compra registrada.' : 'Recogida registrada.')) navegar(`/domicilio/${d.id}`, { replace: true })
   }
-  const boton = <Acciones><Boton type="submit" icono={PackageCheck} disabled={falta}>{compra ? 'Registrar la compra' : 'Confirmar recogida'}</Boton></Acciones>
+  const boton = <Acciones><Boton type="submit" icono={PackageCheck} disabled={verProducto && falta}>{compra ? 'Registrar la compra' : verProducto ? 'Confirmar recogida' : 'Continuar'}</Boton></Acciones>
   if (compra) return (
     <Pantalla titulo={`Compra ${d.codigo}`} volver={`/domicilio/${d.id}`} encabezado="¿Cuánto costó la compra?" ancho="forma" alEnviar={confirmar} pie={boton}>
       <Datos filas={[['Comprar', d.producto], ...(d.indicaciones ? [['Indicaciones', d.indicaciones] as [string, string]] : []), ['Máximo', pesos(d.valorProducto)]]} />
       <Dinero etiqueta="Total del recibo" required valor={costo} alCambiar={setCosto} error={caro ? `Supera los ${pesos(d.valorProducto)} autorizados. Llama a ${negocio.nombre} antes de comprar.` : undefined} />
-      <Nota>Tú la pagas ahora. Al entregar cobras la compra y el domicilio, y se te descuenta de lo que debes a la central.</Nota>
+      <Nota>Tú la pagas ahora. Al entregar cobras la compra y el domicilio: todo es para ti.</Nota>
     </Pantalla>
   )
   return (
-    <Pantalla titulo={paquetes.length > 1 ? `Recoge ${paquetes.length} paquetes` : `¿Ya tienes ${d.codigo}?`} volver={`/domicilio/${d.id}`} ancho="forma" alEnviar={confirmar} pie={boton}>
-      {cobro > 0 && <>
+    <Pantalla titulo={paquetes.length > 1 ? `Recoge ${paquetes.length} paquetes` : `¿Ya tienes ${d.codigo}?`} volver={`/domicilio/${d.id}`} alVolver={segundo ? () => setSegundo(false) : undefined} progreso={conPasos ? { paso: segundo ? 2 : 1, de: 2 } : undefined} ancho="forma" alEnviar={confirmar} pie={boton}>
+      {verCobro && <>
         <div className="superficie flex items-center justify-between py-2!"><span className="text-suave">Cobra ahora a {negocio.nombre}</span><span className="importe text-2xl">{pesos(cobro)}</span></div>
         <Opciones etiqueta="¿Cómo te pagó?" columnas valor={medio} alCambiar={setMedio} opciones={(Object.keys(MEDIOS) as Medio[]).map((v) => ({ v, t: MEDIOS[v] }))} />
-        {medio !== 'efectivo' && <Texto etiqueta="Referencia del pago a la central" required autoComplete="off" valor={referencia} alCambiar={setReferencia} />}
       </>}
-      {paquetes.length > 1 ? <ul aria-label="Paquetes" className="lista">{paquetes.map((x) => <li key={x.id}><Fila antes={<PackageCheck size={22} strokeWidth={1.8} aria-hidden className="shrink-0 text-azul" />} titulo={x.producto} detalle={`${x.codigo} · para ${x.destinatario.nombre}`} /></li>)}</ul> : <Datos filas={[[esInvitado(db, d.emprendimientoId) ? 'De' : 'Negocio', negocio.nombre], [d.tipo === 'vuelta' ? 'Encargo' : 'Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Para', d.destinatario.nombre], ...(d.indicaciones ? [['Indicaciones', d.indicaciones] as [string, string]] : [])]} />}
-      {cobro === 0 && <Nota>Revisa que esté completo y bien empacado antes de salir.</Nota>}
+      {verProducto && producto > 0 && (sinConfirmar ? <Nota tono="ambar">Hay un abono que {negocio.nombre} no ha confirmado. No le pagues el producto ahora: entrégale lo que cobres después.</Nota> : <>
+        <Opciones etiqueta={`Al entregar cobras ${pesos(producto)} del producto. ¿Cuándo se los das a ${negocio.nombre}?`} valor={pago} alCambiar={setPago} opciones={[
+          { v: 'ahora', t: `Se los pago ahora`, detalle: 'Los recuperas al entregar' }, { v: 'despues', t: 'Se los entrego después', detalle: 'Cuando el cliente te pague' }]} />
+        {paga && cobro > 0 && medio === 'efectivo' && <p className="text-sm text-suave">{producto > cobro ? <>Descontando el domicilio, le das <b className="font-semibold text-tinta">{pesos(producto - cobro)}</b>.</> : producto < cobro ? <>Descontando el producto, te da <b className="font-semibold text-tinta">{pesos(cobro - producto)}</b>.</> : 'Quedan a mano: nadie le da plata a nadie.'}</p>}
+      </>)}
+      {verProducto && adelantado > 0 && <Nota>El producto ya se le pagó al negocio: {pesos(adelantado)}. No lo pagues otra vez.</Nota>}
+      {!segundo && (paquetes.length > 1 ? <ul aria-label="Paquetes" className="lista">{paquetes.map((x) => <li key={x.id}><Fila antes={<PackageCheck size={22} strokeWidth={1.8} aria-hidden className="shrink-0 text-azul" />} titulo={x.producto} detalle={`${x.codigo} · para ${x.destinatario.nombre}`} /></li>)}</ul> : <Datos filas={[[esInvitado(db, d.emprendimientoId) ? 'De' : 'Negocio', negocio.nombre], [d.tipo === 'vuelta' ? 'Encargo' : 'Producto', d.producto], ...(d.referencia ? [['Referencia', d.referencia] as [string, string]] : []), ['Para', d.destinatario.nombre], ...(d.indicaciones ? [['Indicaciones', d.indicaciones] as [string, string]] : [])]} />)}
+      {cobro === 0 && producto === 0 && <Nota>Revisa que esté completo y bien empacado antes de salir.</Nota>}
     </Pantalla>
   )
 }
@@ -164,19 +180,27 @@ function Entregar({ d }: { d: Domicilio }) {
   const [transferido, setTransferido] = useState<number | null>(null)
   const [como, setComo] = useState<'efectivo' | 'transferencia' | 'ambos'>('efectivo')
   const [medio, setMedio] = useState<Medio>('nequi')
-  const [receptor, setReceptor] = useState<'central' | 'emprendimiento'>('central')
+  const [receptor, setReceptor] = useState<Receptor>('movil')
+  // Al negocio solo le pueden transferir su producto, y solo si el móvil no se lo pagó antes.
+  const producto = d.tipo || productoAdelantado(db, d.id) ? 0 : saldoProducto(db, d.id)
   const [referencia, setReferencia] = useState('')
   const [prueba, setPrueba] = useState<Prueba>({ tipo: 'codigo', valor: '' })
   const [nota, setNota] = useState('')
   const enEfectivo = como === 'transferencia' ? 0 : (efectivo ?? 0), enCuenta = como === 'efectivo' ? 0 : (transferido ?? 0)
   const falta = saldo - enEfectivo - enCuenta
   const elegir = (v: typeof como) => { setComo(v); setEfectivo(v === 'efectivo' ? saldo : null); setTransferido(v === 'transferencia' ? saldo : null) }
-  const revisado = saldo === 0 || (falta >= 0 && (enCuenta === 0 || !!referencia.trim()))
+  const alNegocio = receptor === 'emprendimiento' && enCuenta > 0, exceso = alNegocio ? enCuenta - producto : 0
+  const elegirReceptor = (v: Receptor) => {
+    setReceptor(v)
+    // El domicilio siempre lo recibe el móvil: se separa solo.
+    if (v === 'emprendimiento' && enCuenta > producto) { setComo('ambos'); setTransferido(producto); setEfectivo(saldo - producto) }
+  }
+  const revisado = saldo === 0 || (falta >= 0 && exceso <= 0 && (!alNegocio || !!referencia.trim()))
   async function enviar() {
     if (!prueba.valor || falta < 0) return
     const recaudos = [
       ...(enEfectivo ? [{ medio: 'efectivo' as const, importe: enEfectivo, receptor: 'movil' as const, referencia: '' }] : []),
-      ...(enCuenta ? [{ medio, importe: enCuenta, receptor, referencia }] : []),
+      ...(enCuenta ? [{ medio, importe: enCuenta, receptor, referencia: alNegocio ? referencia : '' }] : []),
     ]
     if (await hacer('entregar', { domicilioId: d.id, recaudos, prueba, nota })) navegar(base, { replace: true })
   }
@@ -184,17 +208,19 @@ function Entregar({ d }: { d: Domicilio }) {
   return (
     <Routes>
       <Route path="cobro" element={(
-        <Pantalla titulo={`Entregar ${d.codigo}`} volver={base} progreso={{ paso: 1, de }} encabezado={`Cobra ${pesos(saldo)}`} ancho="forma" alEnviar={() => navegar(`${base}/entregar/verificar`)} pie={<Acciones><Boton type="submit" disabled={falta < 0}>Continuar</Boton></Acciones>}>
+        <Pantalla titulo={`Entregar ${d.codigo}`} volver={base} progreso={{ paso: 1, de }} encabezado={`Cobra ${pesos(saldo)}`} ancho="forma" alEnviar={() => navegar(`${base}/entregar/verificar`)} pie={<Acciones><Boton type="submit" disabled={falta < 0 || exceso > 0}>Continuar</Boton></Acciones>}>
           <Opciones etiqueta="¿Cómo te pagó?" fila valor={como} alCambiar={elegir} opciones={[{ v: 'efectivo', t: 'Efectivo' }, { v: 'transferencia', t: 'Transferencia' }, { v: 'ambos', t: 'Ambos' }]} />
-          {como !== 'transferencia' && <Dinero etiqueta="Recibido en efectivo" required={como === 'ambos'} valor={efectivo} alCambiar={(v) => { setEfectivo(v); if (como === 'ambos') setTransferido(Math.max(0, saldo - (v ?? 0)) || null) }} />}
+          <div className={como === 'ambos' ? 'grid grid-cols-2 items-end gap-3' : 'contents'}>
+            {como !== 'transferencia' && <Dinero etiqueta={como === 'ambos' ? 'En efectivo' : 'Recibido en efectivo'} required={como === 'ambos'} valor={efectivo} alCambiar={(v) => { setEfectivo(v); if (como === 'ambos') setTransferido(Math.max(0, saldo - (v ?? 0)) || null) }} />}
+            {como !== 'efectivo' && <Dinero etiqueta={como === 'ambos' ? 'Por transferencia' : 'Recibido por transferencia'} required valor={transferido} alCambiar={setTransferido} />}
+          </div>
           {como !== 'efectivo' && <>
-            <Dinero etiqueta="Recibido por transferencia" required valor={transferido} alCambiar={setTransferido} />
             <div className="grid grid-cols-2 gap-3">
               <Lista etiqueta="Medio" valor={medio} alCambiar={setMedio} opciones={{ nequi: MEDIOS.nequi, daviplata: MEDIOS.daviplata, transferencia: MEDIOS.transferencia }} />
-              {/* La compra la adelantó el móvil: ese dinero pasa por la central. */}
-              {!d.tipo && <Lista etiqueta="¿A quién?" valor={receptor} alCambiar={setReceptor} opciones={{ central: 'A la central', emprendimiento: esInvitado(db, d.emprendimientoId) ? 'A quien lo envió' : 'Al negocio' }} />}
+              {producto > 0 && <Lista etiqueta="¿A quién?" valor={receptor} alCambiar={elegirReceptor} opciones={{ movil: 'A mí', emprendimiento: esInvitado(db, d.emprendimientoId) ? 'A quien lo envió' : 'Al negocio' }} />}
             </div>
-            <Texto etiqueta="Referencia" required autoComplete="off" valor={referencia} alCambiar={setReferencia} />
+            {exceso > 0 && <Nota tono="rojo">Al negocio solo le transfieren el producto: {pesos(producto)}. El domicilio te lo pagan a ti.</Nota>}
+            {alNegocio && <Texto etiqueta="Referencia" required autoComplete="off" valor={referencia} alCambiar={setReferencia} />}
           </>}
           {falta < 0 && <Nota tono="rojo">Te pasaste por {pesos(-falta)}. Corrige los valores.</Nota>}
         </Pantalla>
@@ -232,13 +258,16 @@ function Novedad({ d }: { d: Domicilio }) {
   )
 }
 function Devolver({ d }: { d: Domicilio }) {
-  const { hacer } = useCuenta()
+  const { db, hacer } = useCuenta()
   const navegar = useNavigate()
+  const negocio = useNegocio(d)
+  const { servicio, producto, total } = cuentaDevolucion(db, d)
   const [prueba, setPrueba] = useState<Prueba>({ tipo: 'firma', valor: '' })
   return (
     <Pantalla titulo={`Devolver ${d.codigo}`} volver={`/domicilio/${d.id}`} ancho="forma" alEnviar={async () => { if (prueba.valor && (await hacer('confirmarDevolucion', { domicilioId: d.id, prueba }))) navegar(`/domicilio/${d.id}`, { replace: true }) }}
       pie={<Acciones><Boton type="submit" disabled={!prueba.valor}>Confirmar devolución</Boton></Acciones>}>
       <p>Entrega el producto en <b className="font-semibold">{d.recogida.direccion}</b> y registra quién lo recibe.</p>
+      {total > 0 && <div className="superficie flex items-center justify-between gap-3 py-2!"><span className="text-suave">Cobra ahora a {negocio.nombre}{producto > 0 && <span className="block text-sm">{servicio > 0 && `${pesos(servicio)} del servicio y `}{pesos(producto)} que le pagaste al recoger</span>}</span><span className="importe text-2xl">{pesos(total)}</span></div>}
       <CapturaPrueba tipos={['firma', 'foto']} valor={prueba} alCambiar={setPrueba} />
     </Pantalla>
   )

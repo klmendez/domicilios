@@ -2,8 +2,8 @@
 // y a la función pública de seguimiento; aquí definen qué recibe cada pantalla.
 import { mismoSitio, ordenar, type Escala } from './recorrido'
 import type {
-  Asignacion, Cargo, Cotizacion, Db, Domicilio, EstadoDomicilio, Movil, Movimiento, NotaVoz, Punto,
-  QuienPaga, ResumenServicio, ServicioTerminado, Subrol, TipoContraparte, Ubicacion, Usuario, Zona,
+  Asignacion, Cargo, Cotizacion, Cuota, Db, Domicilio, EstadoDomicilio, Movil, NotaVoz, Pago, PorRendir, Punto,
+  QuienPaga, Rendicion, ResumenServicio, ServicioTerminado, Subrol, Ubicacion, Usuario, Zona,
 } from './tipos'
 
 export const UBICACION_VIGENTE_MS = 60_000
@@ -82,6 +82,19 @@ export const serviciosActivos = (db: Db, movilId: string): Domicilio[] =>
 /** Un envío con varias entregas ocupa un solo cupo. */
 export const cuposUsados = (db: Db, movilId: string) => new Set(serviciosActivos(db, movilId).map((d) => d.envioId ?? d.id)).size
 
+// ------------------------------------------------------------- Cuota diaria
+/** El día en Colombia, que no cambia de hora en el año. */
+export const diaColombia = (t: number) => new Date(t - 5 * 3_600_000).toISOString().slice(0, 10)
+/** Lo último que se sabe de la cuota de hoy: primero la que da acceso, luego la que falta revisar. */
+export function cuotaDeHoy(db: Db, movilId: string, ahora: number): Cuota | undefined {
+  const hoy = db.cuotas.filter((c) => c.movilId === movilId && c.dia === diaColombia(ahora))
+  return hoy.find((c) => c.estado === 'pagada') ?? hoy.find((c) => c.estado === 'informada') ?? hoy.find((c) => c.estado === 'habilitada') ?? hoy.at(-1)
+}
+/** Sin cuota no hay solicitudes, salvo que la central lo habilite. */
+export const tieneAcceso = (db: Db, movilId: string, ahora: number): boolean =>
+  !db.configuracion.cuotaDiaria || db.cuotas.some((c) => c.movilId === movilId && c.dia === diaColombia(ahora) && (c.estado === 'pagada' || c.estado === 'habilitada'))
+export const SIN_CUOTA = 'Falta la cuota de hoy'
+
 /** Motivo por el que el móvil no puede recibir servicios, o null si puede. */
 export function impedimentoMovil(db: Db, movil: Movil, ahora: number): string | null {
   const u = db.usuarios.find((x) => x.id === movil.id)
@@ -89,6 +102,7 @@ export function impedimentoMovil(db: Db, movil: Movil, ahora: number): string | 
   const vencido = movil.documentos.find((d) => d.vence < ahora)
   if (vencido) return `${vencido.tipo === 'soat' ? 'SOAT vencido' : 'Licencia vencida'}`
   if (movil.documentos.some((d) => d.estado !== 'aprobado')) return 'Documentos sin aprobar'
+  if (!tieneAcceso(db, movil.id, ahora)) return SIN_CUOTA
   if (!movil.disponible) return 'No está disponible'
   if (cuposUsados(db, movil.id) >= db.configuracion.limitePorMovil) return 'Alcanzó el límite de servicios'
   return null
@@ -100,7 +114,7 @@ export const ubicacionVigente = (u: Ubicacion | undefined, ahora: number) =>
 
 export function estadoMovil(db: Db, movil: Movil, ahora: number): EstadoMovil {
   const activos = cuposUsados(db, movil.id)
-  if (!movil.disponible && activos === 0) return 'desconectado'
+  if ((!movil.disponible || !tieneAcceso(db, movil.id, ahora)) && activos === 0) return 'desconectado'
   if (!ubicacionVigente(movil.ubicacion, ahora)) return 'sin_senal'
   return !movil.disponible || activos >= db.configuracion.limitePorMovil ? 'ocupado' : 'disponible'
 }
@@ -143,25 +157,66 @@ export const cargosDestinatario = (db: Db, domicilioId: string): Cargo[] =>
 export const saldoDestinatario = (db: Db, domicilioId: string): number =>
   cargosDestinatario(db, domicilioId).reduce((s, c) => s + saldoCargo(db, c), 0)
 
-/** Lo que un invitado paga al domiciliario cuando recoge. Un negocio no paga ahí: se le suma a su cuenta. */
+/** Lo que falta por cobrar del producto que vende el negocio. */
+export const saldoProducto = (db: Db, domicilioId: string): number =>
+  cargosDestinatario(db, domicilioId).filter((c) => c.acreedor === 'emprendimiento').reduce((s, c) => s + saldoCargo(db, c), 0)
+
+/** La parte del domicilio que paga quien envía, en la mano del domiciliario al recoger. */
 export const cobroAlRecoger = (db: Db, d: Domicilio): number =>
-  !esInvitado(db, d.emprendimientoId) ? 0 : Math.max(0,
+  Math.max(0,
     db.cargos.filter((c) => c.domicilioId === d.id && c.concepto === 'domicilio' && c.deudor === 'emprendimiento' && !c.anulado).reduce((s, c) => s + c.importe, 0) -
     db.pagos.filter((p) => p.domicilioId === d.id && p.tipo === 'recogida' && p.estado !== 'rechazado').reduce((s, p) => s + p.importe, 0))
 /** La compra se registra una sola vez, aunque el servicio cambie de móvil. */
 export const compraPorRegistrar = (db: Db, d: Domicilio): boolean =>
   d.tipo === 'compra' && !db.cargos.some((c) => c.domicilioId === d.id && c.concepto === 'producto' && !c.anulado)
 
-export const movimientosPendientes = (
-  db: Db, contraparte: TipoContraparte, id: string, desde = -Infinity, hasta = Infinity,
-): Movimiento[] =>
-  db.movimientos.filter(
-    (m) => m.contraparte === contraparte && m.contraparteId === id && !m.liquidacionId && m.fecha >= desde && m.fecha <= hasta,
-  )
-
-/** Positivo: debe a la central. Negativo: la central le debe. */
-export const saldoContraparte = (db: Db, contraparte: TipoContraparte, id: string): number =>
-  movimientosPendientes(db, contraparte, id).reduce((s, m) => s + m.importe, 0)
+// ------------------------------------------- Producto: del móvil al negocio
+/** Lo que el móvil ya le dio al negocio por un producto, salvo lo que el negocio dice no haber recibido. */
+export const rendicionesVivas = (db: Db, domicilioId: string): Rendicion[] =>
+  db.rendiciones.filter((r) => r.domicilioId === domicilioId && (r.estado === 'informada' || r.estado === 'confirmada'))
+/** El móvil puso la plata al recoger: lo que cobre al entregar es para él. */
+export const productoAdelantado = (db: Db, domicilioId: string): boolean => rendicionesVivas(db, domicilioId).some((r) => r.momento === 'recoger')
+/** Lo cobrado por el producto que el móvil todavía tiene en la mano. */
+export function porRendirDe(db: Db, d: Domicilio): number {
+  const suyos = new Set(db.cargos.filter((c) => c.domicilioId === d.id && c.acreedor === 'emprendimiento' && !c.anulado).map((c) => c.id))
+  const cobrado = db.pagos.filter((p) => p.domicilioId === d.id && p.receptor === 'movil' && p.estado === 'verificado')
+    .flatMap((p) => p.aplicaciones).filter((a) => suyos.has(a.cargoId)).reduce((s, a) => s + a.importe, 0)
+  return Math.max(0, cobrado - rendicionesVivas(db, d.id).reduce((s, r) => s + r.importe, 0))
+}
+/** Lo llevó de último: es quien tiene la plata. */
+export const ultimoMovil = (db: Db, domicilioId: string): string | undefined => db.asignaciones.filter((a) => a.domicilioId === domicilioId).at(-1)?.movilId
+/** Todo lo que un móvil les debe a los negocios. Con servidor llega calculado: ya no ve los pedidos terminados. */
+export const porRendir = (db: Db, movilId: string): PorRendir[] =>
+  db.alcance?.porRendir ?? db.domicilios.filter((d) => ultimoMovil(db, d.id) === movilId).map((d) => ({ d, importe: porRendirDe(db, d) })).filter((x) => x.importe > 0).map(({ d, importe }) => {
+    const e = db.emprendimientos.find((x) => x.id === d.emprendimientoId)!
+    return { domicilioId: d.id, codigo: d.codigo, emprendimientoId: e.id, negocio: e.nombre, telefono: db.usuarios.find((u) => u.id === e.id)!.telefono, direccion: e.punto.direccion, importe }
+  })
+/** Plata que un negocio dice esperar y todavía no confirma: del domiciliario, o transferida por el cliente. */
+export interface PorConfirmar { id: string; tipo: 'rendicion' | 'transferencia'; ids: string[]; codigos: string[]; domicilioId: string; movilId?: string; importe: number; medio?: Pago['medio']; referencia: string; alRecoger: boolean; fecha: number }
+export function porConfirmar(db: Db, emprendimientoId: string): PorConfirmar[] {
+  const codigo = (id: string) => db.domicilios.find((d) => d.id === id)?.codigo ?? ''
+  const grupos = new Map<string, PorConfirmar>()
+  for (const r of db.rendiciones) {
+    if (r.emprendimientoId !== emprendimientoId || r.estado !== 'informada') continue
+    // Lo que el móvil entregó de una vez se confirma de una vez.
+    const id = `${r.movilId}:${r.fecha}:${r.momento}`, g = grupos.get(id)
+    if (g) { g.ids.push(r.id); g.codigos.push(r.codigo); g.importe += r.importe }
+    else grupos.set(id, { id, tipo: 'rendicion', ids: [r.id], codigos: [r.codigo], domicilioId: r.domicilioId, movilId: r.movilId, importe: r.importe, referencia: '', alRecoger: r.momento === 'recoger', fecha: r.fecha })
+  }
+  const suyos = new Set(db.domicilios.filter((d) => d.emprendimientoId === emprendimientoId).map((d) => d.id))
+  const pagos = db.pagos.filter((p) => p.estado === 'informado' && p.receptor === 'emprendimiento' && suyos.has(p.domicilioId))
+    .map((p): PorConfirmar => ({ id: p.id, tipo: 'transferencia', ids: [p.id], codigos: [codigo(p.domicilioId)], domicilioId: p.domicilioId, importe: p.importe, medio: p.medio, referencia: p.referencia, alRecoger: false, fecha: p.fecha }))
+  return [...grupos.values(), ...pagos].sort((a, b) => a.fecha - b.fecha)
+}
+/** Lo que falta de verdad por cobrar: sin contar lo que ya se pagó y está por confirmar. */
+export const faltante = (db: Db, domicilioId: string): number =>
+  Math.max(0, saldoDestinatario(db, domicilioId) - db.pagos.filter((p) => p.domicilioId === domicilioId && p.estado === 'informado').reduce((s, p) => s + p.importe, 0))
+/** Cuentas al devolver un paquete: el negocio paga la devolución y repone lo que el móvil le había adelantado. */
+export function cuentaDevolucion(db: Db, d: Domicilio) {
+  const servicio = (d.devolucion?.importe ?? 0) - db.pagos.filter((p) => p.domicilioId === d.id && p.tipo === 'recogida' && p.estado !== 'rechazado').reduce((s, p) => s + p.importe, 0)
+  const producto = rendicionesVivas(db, d.id).reduce((s, r) => s + r.importe, 0)
+  return { servicio, producto, total: servicio + producto }
+}
 
 // ------------------------------------------------------------- Alcance por rol
 
@@ -232,8 +287,8 @@ export const sector = (p: { lat: number; lng: number }) => ({ lat: Math.floor(p.
 /** Cubre toda la cuadrícula: la entrega siempre queda dentro. */
 export const RADIO_SECTOR_KM = 0.4
 
-export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
-  if (u.rol !== 'movil' || u.estado !== 'aprobada') return []
+export function serviciosOfertables(db: Db, u: Usuario, ahora = Date.now()): ResumenServicio[] {
+  if (u.rol !== 'movil' || u.estado !== 'aprobada' || !tieneAcceso(db, u.id, ahora)) return []
   // Una lectura anterior a los envíos múltiples solo tiene el primer destino.
   if (db.alcance) return db.alcance.ofertables.map((s) => s.destinos?.length ? s : { ...s, destinos: [s.destino] })
   const { ubicacion } = db.moviles.find((m) => m.id === u.id)!
@@ -244,6 +299,7 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
       const destinos = porDecidirJuntas(db, d).map((x) => ({ zona: sinDestino(x) ? 'Por definir' : nombreZona(db, x.zonaId), ...sector(x.entrega) }))
       // La casa de un invitado se protege igual que la de quien recibe.
       const particular = esInvitado(db, d.emprendimientoId)
+      const cobra = porDecidirJuntas(db, d).reduce((s, x) => s + saldoProducto(db, x.id), 0)
       const recogida = particular && d.tipo !== 'compra' ? { direccion: `Sector ${zona}`, ...sector(d.recogida) } : d.recogida
       return {
         id: d.id,
@@ -256,6 +312,7 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
         ...(d.tipo && { tipo: d.tipo }),
         ...(sinDestino(d) && { sinDestino: true }),
         ...(d.tipo === 'compra' && { compra: d.valorProducto }),
+        ...(cobra > 0 && { cobra }),
         // Hasta el sector, no hasta la puerta: la distancia exacta permitiría deducirla.
         distanciaKm: Math.floor(distanciaKm(recogida, destinos[0]) * 10 + 0.5) / 10,
         aRecogidaKm: ubicacion ? Math.round(distanciaKm(ubicacion, recogida) * 10) / 10 : null,
@@ -266,8 +323,15 @@ export function serviciosOfertables(db: Db, u: Usuario): ResumenServicio[] {
 }
 
 /** Los mismos, primero los que quedan más cerca. */
-export const serviciosCercanos = (db: Db, u: Usuario) => [...serviciosOfertables(db, u)].sort((a, b) => (a.aRecogidaKm ?? 0) - (b.aRecogidaKm ?? 0))
+export const serviciosCercanos = (db: Db, u: Usuario, ahora?: number) => [...serviciosOfertables(db, u, ahora)].sort((a, b) => (a.aRecogidaKm ?? 0) - (b.aRecogidaKm ?? 0))
 
+/** Lo que le quedó al móvil por un servicio: el domicilio que le pagaron, o la devolución. */
+function ganado(db: Db, a: Asignacion, d: Domicilio): number {
+  if (d.estado === 'devuelto') return db.asignaciones.filter((x) => x.domicilioId === d.id).at(-1) === a ? d.devolucion!.importe : 0
+  const delDomicilio = new Set(db.cargos.filter((c) => c.domicilioId === d.id && c.concepto === 'domicilio').map((c) => c.id))
+  return db.pagos.filter((p) => p.domicilioId === d.id && p.movilId === a.movilId && p.receptor === 'movil' && p.estado === 'verificado')
+    .reduce((s, p) => s + (p.tipo === 'recogida' ? p.importe : p.aplicaciones.filter((x) => delDomicilio.has(x.cargoId)).reduce((t, x) => t + x.importe, 0)), 0)
+}
 /** Historial del móvil: sin datos personales, porque el acceso termina con el servicio (RF10). */
 export const historialMovil = (db: Db, movilId: string): ServicioTerminado[] =>
   db.alcance?.historial ?? db.asignaciones
@@ -277,7 +341,7 @@ export const historialMovil = (db: Db, movilId: string): ServicioTerminado[] =>
       const recaudado = db.pagos
         .filter((p) => p.domicilioId === d.id && p.movilId === movilId && p.estado !== 'rechazado')
         .reduce((s, p) => s + p.importe, 0)
-      return { id: a.id, domicilioId: d.id, codigo: d.codigo, estado: d.estado, zona: nombreZona(db, d.zonaId), cerrada: a.cerrada!, recaudado }
+      return { id: a.id, domicilioId: d.id, codigo: d.codigo, estado: d.estado, zona: nombreZona(db, d.zonaId), cerrada: a.cerrada!, recaudado, ganado: ganado(db, a, d) }
     })
     .sort((a, b) => b.cerrada - a.cerrada)
 
@@ -336,8 +400,6 @@ export const nombreMovil = (db: Db, id: string) => `Móvil ${db.moviles.find((m)
 export const nombreEmprendimiento = (db: Db, id: string) => db.emprendimientos.find((e) => e.id === id)?.nombre ?? '—'
 /** Igual, señalando a quien pidió sin cuenta. */
 export const quienPide = (db: Db, id: string) => `${nombreEmprendimiento(db, id)}${esInvitado(db, id) ? ' · invitado' : ''}`
-export const nombreContraparte = (db: Db, tipo: TipoContraparte, id: string) =>
-  tipo === 'movil' ? nombreMovil(db, id) : nombreEmprendimiento(db, id)
 
 /** Clave de la bandeja de avisos del usuario. */
 export const bandeja = (u: Usuario) => (u.rol === 'central' ? 'central' : u.id)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Hourglass } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { impedimentoMovil, saldoDestinatario, serviciosActivos, serviciosCercanos, serviciosOfertables, sinDestino, ubicacionVigente } from '../../dominio/consultas'
+import { SIN_CUOTA, impedimentoMovil, saldoDestinatario, serviciosActivos, serviciosCercanos, serviciosOfertables, sinDestino, ubicacionVigente } from '../../dominio/consultas'
 import type { ResumenServicio } from '../../dominio/tipos'
 import { Mapa } from '../../mapa/Mapa'
 import type { Marca } from '../../mapa/tipos'
@@ -9,7 +9,7 @@ import { useCuenta } from '../../datos/sesion'
 import { Boton, Insignia, Nota, Segmentos, TONO_ESTADO, claseBoton } from '../../ui/base'
 import { ESTADOS, km, pesos } from '../../ui/formato'
 import { ICONO, ICONO_ESTADO } from '../../ui/iconos'
-import { Acciones, Fila, Paginas, Pantalla } from '../../ui/pantalla'
+import { Acciones, Fila, Llamado, Paginas, Pantalla } from '../../ui/pantalla'
 import { Pedido, coloresPedidos } from '../../ui/pedido'
 import { AvisoUbicacion } from './piezas'
 import { DatosSolicitud } from './Solicitud'
@@ -70,7 +70,7 @@ function MapaRecogidas({ servicios, impedimento }: { servicios: ResumenServicio[
       <Mapa etiqueta="Recogidas disponibles" className="absolute! inset-0" marcas={marcas} elegido={elegido} alElegir={abrir}
         seguible={vigente ? 'yo' : undefined} margen={{ bottom: 40, right: 56 }} />
     </div>
-    {impedimento ? <Nota tono="ambar">Ahora no puedes ofrecerte. {impedimento}.</Nota> : <AvisoUbicacion />}
+    {impedimento === SIN_CUOTA ? <Llamado a="/cuenta/cuota" icono={ICONO.recaudos} accion="Ver">Con la cuota de hoy al día te llegan solicitudes</Llamado> : impedimento ? <Nota tono="ambar">Ahora no puedes ofrecerte. {impedimento}.</Nota> : <AvisoUbicacion />}
     {servicios.length === 0 ? !impedimento && <Nota>Te avisaremos cuando haya servicios disponibles.</Nota> :
       <section className="grid min-w-0 gap-2" aria-label="Puntos de recogida">
         <div className="flex items-center justify-between">

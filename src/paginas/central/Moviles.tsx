@@ -1,12 +1,13 @@
 import { FileCheck2, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
-import { estadoMovil, saldoContraparte, cuposUsados, serviciosActivos, tienePermiso } from '../../dominio/consultas'
+import { cuposUsados, estadoMovil, cuotaDeHoy, serviciosActivos, tienePermiso } from '../../dominio/consultas'
 import type { DocumentoMovil, Movil, Usuario } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Datos, EstadoDeMovil, Insignia, Nota, Telefono, claseBoton } from '../../ui/base'
 import { BotonesCuenta, InsigniaCuenta } from '../../ui/EstadoCuenta'
-import { ESTADOS, fecha, hace, pesos } from '../../ui/formato'
+import { DialogoCuota, InsigniaCuota, resumenCuota } from '../../ui/cuota'
+import { ESTADOS, fecha, hace } from '../../ui/formato'
 import { ICONO, ICONO_ESTADO } from '../../ui/iconos'
 import { Buscar, Filtrar } from '../../ui/ListaDomicilios'
 import { Acciones, Fila, Filas, Paginas, Pantalla, Redondo } from '../../ui/pantalla'
@@ -46,7 +47,7 @@ function Perfil({ m, u }: { m: Movil; u: Usuario }) {
   const { db, usuario, ahora } = useCuenta()
   const servicios = serviciosActivos(db, m.id)
   const notas = db.domicilios.filter((d) => d.valoracion && db.asignaciones.filter((a) => a.domicilioId === d.id).at(-1)?.movilId === m.id).map((d) => d.valoracion!.estrellas)
-  const saldo = saldoContraparte(db, 'movil', m.id)
+  const [cuota, setCuota] = useState(false)
   return (
     <Pantalla titulo={`Móvil ${m.codigo}`} volver="/moviles" acciones={u.estado === 'aprobada' ? <EstadoDeMovil de={estadoMovil(db, m, ahora)} activos={servicios.length} /> : <InsigniaCuenta u={u} />}
       pie={tienePermiso(usuario, 'cuentas') && <Acciones><BotonesCuenta u={u} /></Acciones>}>
@@ -57,9 +58,10 @@ function Perfil({ m, u }: { m: Movil; u: Usuario }) {
       ]} />
       <Filas etiqueta="Más del móvil">
         <Fila a={`/moviles/${m.id}/documentos`} icono={FileCheck2} titulo="Documentos" detalle={m.documentos.some((d) => d.vence < ahora) ? 'Hay uno vencido' : porRevisar(m, u) ? 'Por revisar' : 'Licencia y SOAT'} />
-        {tienePermiso(usuario, 'caja') && <Fila a={`/saldo/movil/${m.id}`} icono={ICONO.recaudos} titulo="Cuenta" detalle={saldo ? (saldo > 0 ? 'Debe a la central' : 'La central le debe') : 'Al día'} despues={<span className="font-semibold tabular-nums">{pesos(Math.abs(saldo))}</span>} />}
+        {u.estado === 'aprobada' && <Fila alTocar={() => setCuota(true)} icono={ICONO.recaudos} titulo="Cuota de hoy" detalle={resumenCuota(db, m.id, ahora)} despues={db.configuracion.cuotaDiaria > 0 && <InsigniaCuota c={cuotaDeHoy(db, m.id, ahora)} />} />}
         {servicios.slice(0, 3).map((d) => <Fila key={d.id} a={`/domicilio/${d.id}`} icono={ICONO_ESTADO[d.estado]} titulo={d.codigo} detalle={ESTADOS[d.estado]} />)}
       </Filas>
+      {cuota && <DialogoCuota m={m} alCerrar={() => setCuota(false)} />}
     </Pantalla>
   )
 }

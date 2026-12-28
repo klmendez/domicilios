@@ -1,7 +1,7 @@
 import { FileSpreadsheet, ListFilter } from 'lucide-react'
 import { useState } from 'react'
-import { esInvitado, nombreMovil, nombreZona, saldoCargo, saldoContraparte, quienPide, saldoDestinatario, tarifa } from '../../dominio/consultas'
-import type { ConceptoCargo } from '../../dominio/tipos'
+import { esInvitado, nombreMovil, nombreZona, saldoCargo, porRendirDe, quienPide, saldoDestinatario, tarifa } from '../../dominio/consultas'
+import type { ConceptoCargo, Cuota } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Boton, Cifras, Dialogo, Lista, Texto, useEscritorio } from '../../ui/base'
 import { descargarExcel } from '../../ui/excel'
@@ -18,7 +18,7 @@ export function Reportes({ volver }: { volver?: string }) {
   return (
     <Secciones titulo="Reportes" base="/reportes" volver={volver} partes={[
       { ruta: 'operativos', texto: 'Operativos', icono: ICONO.domicilios, detalle: 'Servicios por fecha, zona y móvil', ancho: 'todo', elemento: <Operativos f={f} setF={setF} /> },
-      { ruta: 'financieros', texto: 'Financieros', icono: ICONO.recaudos, detalle: 'Ingresos, terceros y obligaciones', ancho: 'todo', elemento: <Financieros f={f} setF={setF} /> },
+      { ruta: 'financieros', texto: 'Financieros', icono: ICONO.recaudos, detalle: 'Cuotas, domicilios y productos', ancho: 'todo', elemento: <Financieros f={f} setF={setF} /> },
     ]} />
   )
 }
@@ -78,18 +78,19 @@ function Operativos({ f, setF }: P) {
   )
 }
 
-const PROPIOS: [ConceptoCargo, string][] = [['domicilio', 'Domicilios'], ['devolucion', 'Devoluciones'], ['cancelacion', 'Cancelaciones'], ['comision', 'Comisiones'], ['mensualidad', 'Mensualidades']]
+const DEL_MOVIL: [ConceptoCargo, string][] = [['domicilio', 'Domicilios'], ['devolucion', 'Devoluciones'], ['cancelacion', 'Cancelaciones']]
 function Financieros({ f, setF }: P) {
   const { db } = useCuenta()
   const cargos = db.cargos.filter((c) => !c.anulado && (!f.desde || c.fecha >= inicioDia(f.desde)) && (!f.hasta || c.fecha <= finDia(f.hasta)) && (!f.emprendimiento || c.emprendimientoId === f.emprendimiento))
-  const total = (lista: typeof cargos) => lista.reduce((s, c) => s + c.importe, 0)
+  const total = (lista: { importe: number }[]) => lista.reduce((s, c) => s + c.importe, 0)
+  const cuotas = (estado: Cuota['estado']) => total(db.cuotas.filter((c) => c.estado === estado && (!f.desde || c.dia >= f.desde) && (!f.hasta || c.dia <= f.hasta)))
   const productos = cargos.filter((c) => c.acreedor === 'emprendimiento')
-  const saldos = [...db.moviles.map((m) => saldoContraparte(db, 'movil', m.id)), ...db.emprendimientos.filter((e) => !f.emprendimiento || e.id === f.emprendimiento).map((e) => saldoContraparte(db, 'emprendimiento', e.id))]
-  const propios = PROPIOS.map(([c, t]): [string, number] => [t, total(cargos.filter((x) => x.concepto === c && x.acreedor === 'central'))]).filter(([, v]) => v)
+  const delMovil = DEL_MOVIL.map(([c, t]): [string, number] => [t, total(cargos.filter((x) => x.concepto === c && x.acreedor === 'movil'))])
   const grupos: [string, string, [string, number][]][] = [
-    ['Ingresos propios', 'Lo que gana la central', [...propios, ['Total', total(cargos.filter((c) => c.acreedor === 'central'))]]],
-    ['Dinero de terceros', 'Productos que se cobran para los negocios', [['Valor de los productos', total(productos)], ['Por cobrar', productos.reduce((s, c) => s + saldoCargo(db, c), 0)]]],
-    ['Obligaciones de hoy', 'Saldos sin liquidar', [['Deben a la central', saldos.filter((s) => s > 0).reduce((a, b) => a + b, 0)], ['La central debe', -saldos.filter((s) => s < 0).reduce((a, b) => a + b, 0)]]],
+    ['Central', 'Lo que gana la central', [['Cuotas cobradas', cuotas('pagada')], ['Cuotas por confirmar', cuotas('informada')]]],
+    ['Domiciliarios', 'Lo que ganan por sus servicios', [...delMovil.filter(([, v], i) => !i || v), ['Total', delMovil.reduce((s, [, v]) => s + v, 0)]]],
+    ['Negocios', 'Productos vendidos con domicilio', [['Valor de los productos', total(productos)], ['Por cobrar al cliente', productos.reduce((s, c) => s + saldoCargo(db, c), 0)],
+      ['Por recibir de los móviles', db.domicilios.filter((d) => !f.emprendimiento || d.emprendimientoId === f.emprendimiento).reduce((s, d) => s + porRendirDe(db, d), 0)]]],
   ]
   return (
     <>
@@ -100,7 +101,7 @@ function Financieros({ f, setF }: P) {
             <dl className="mt-1">{filas.map(([t, v]) => <div key={t} className={`flex items-baseline justify-between gap-3 py-1 ${t === 'Total' ? 'font-bold' : ''}`}><dt>{t}</dt><dd className="font-semibold tabular-nums">{pesos(v)}</dd></div>)}</dl></section>
         ))}
       </div>
-      <p className="text-sm text-suave">Valores causados en el período. No reemplaza la contabilidad.</p>
+      <p className="text-sm text-suave">La central solo recibe las cuotas. Lo pendiente de los móviles es a hoy.</p>
     </>
   )
 }

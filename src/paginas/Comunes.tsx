@@ -1,16 +1,15 @@
-// Pantallas que comparten todos los perfiles: avisos, cuenta, instalación, privacidad y comprobantes.
-import { Bell, CheckCheck, Download, FileText, KeyRound, LogOut, MapPinned, Mic, PlusSquare, Printer, Share, ShieldCheck, WifiOff, UserRound, type LucideIcon } from 'lucide-react'
+// Pantallas que comparten todos los perfiles: avisos, cuenta, instalación y privacidad.
+import { Bell, CheckCheck, Download, FileText, KeyRound, LogOut, MapPinned, Mic, PlusSquare, Share, ShieldCheck, WifiOff, UserRound, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { bandeja, domiciliosVisibles, nombreContraparte, notasDeVoz, tienePermiso } from '../dominio/consultas'
-import type { Liquidacion } from '../dominio/tipos'
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { bandeja, domiciliosVisibles, notasDeVoz, tienePermiso } from '../dominio/consultas'
 import { simularCorte } from '../datos/almacen'
 import { conServidor } from '../datos/servidor'
 import { useCuenta } from '../datos/sesion'
 import { CambiarMiClave } from '../ui/Acceso'
 import { useIdentidad } from '../ui/Armazon'
-import { Boton, Casilla, Datos, Dialogo, Nota, Segmentos, Tabla } from '../ui/base'
-import { fecha, fechaHora, hace, pesos } from '../ui/formato'
+import { Boton, Casilla, Datos, Dialogo, Nota, Segmentos } from '../ui/base'
+import { fecha, hace } from '../ui/formato'
 import { activarSonido, sonidoActivo } from '../ui/sonido'
 import { ICONO } from '../ui/iconos'
 import { FilaNota } from '../ui/notas'
@@ -139,46 +138,5 @@ export function RutasCuenta({ extras, volver, children }: { extras?: ReactNode; 
       {children}
       <Route path="*" element={<Navigate to="/perfil" replace />} />
     </Routes>
-  )
-}
-
-// ----------------------------------------------------------- Comprobante
-export function PantallaLiquidacion({ volver }: { volver: string }) {
-  const { id } = useParams()
-  const { db } = useCuenta()
-  const l = db.liquidaciones.find((x) => x.id === id)
-  return l ? <Comprobante l={l} volver={volver} /> : <Navigate to={volver} replace />
-}
-function Comprobante({ l, volver }: { l: Liquidacion; volver: string }) {
-  const { db } = useCuenta()
-  const [ver, setVer] = useState<'resumen' | 'movimientos'>('resumen')
-  const movimientos = db.movimientos.filter((m) => m.liquidacionId === l.id)
-  const fechas = movimientos.map((m) => m.fecha)
-  const datos = (
-    <Datos filas={[
-      ['Contraparte', nombreContraparte(db, l.contraparte, l.contraparteId)], ['Emitido', fechaHora(l.fecha)],
-      ['Período', fechas.length ? `${fecha(Math.min(...fechas))} a ${fecha(Math.max(...fechas))}` : `${fecha(l.desde)} a ${fecha(l.hasta)}`],
-      [l.esperado >= 0 ? 'Debía entregar' : 'Debía recibir', pesos(Math.abs(l.esperado))],
-      [l.esperado >= 0 ? 'Entregó' : 'Recibió', pesos(l.pagado)],
-      ['Diferencia', l.diferencia ? `${pesos(l.diferencia)} · ${l.nota}` : 'Sin diferencia'],
-    ]} />
-  )
-  return (
-    <Pantalla titulo={`Comprobante ${l.codigo}`} volver={volver} ancho="medio" pestanas={<Segmentos etiqueta="Qué ver" valor={ver} alCambiar={setVer} opciones={[{ v: 'resumen', t: 'Resumen' }, { v: 'movimientos', t: 'Movimientos', n: movimientos.length }]} />}
-      pie={<Acciones><Boton variante="secundario" icono={Printer} onClick={() => print()}>Imprimir o guardar en PDF</Boton></Acciones>}>
-      {ver === 'resumen' ? <>
-        <div><p className="text-sm text-suave">{l.esperado >= 0 ? 'Dinero entregado a la central' : 'Dinero pagado por la central'}</p><p className="importe text-[1.75rem] leading-9">{pesos(l.pagado)}</p></div>
-        {datos}<p className="text-sm text-suave">Comprobante interno, sin validez contable.</p>
-      </> : (
-        <Paginas items={movimientos} alto={3.75} etiqueta="Movimientos" vacio="Sin movimientos." llave={(m) => m.id}>
-          {(m) => <Fila titulo={<span className="font-medium">{m.concepto}</span>} detalle={fechaHora(m.fecha)} despues={<span className="font-semibold tabular-nums">{pesos(m.importe)}</span>} />}
-        </Paginas>
-      )}
-      <div className="comprobante hidden">
-        <h1 className="mb-4 text-xl font-bold">DOMI · Comprobante {l.codigo}</h1>{datos}
-        <div className="my-5"><Tabla columnas={[{ t: 'Concepto' }, { t: 'Valor', num: true }]} filas={movimientos.map((m) => ({ id: m.id, celdas: [m.concepto, pesos(m.importe)] }))} /></div>
-        <p>Comprobante interno, sin validez contable.</p>
-      </div>
-    </Pantalla>
   )
 }

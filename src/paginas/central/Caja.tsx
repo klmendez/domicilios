@@ -1,164 +1,125 @@
-import { CircleCheck, HandCoins, Scale, Wallet } from 'lucide-react'
+// La central solo cobra una cuota diaria a cada móvil. El producto y el domicilio no pasan por aquí.
+import { CalendarDays, FileSpreadsheet, HandCoins, Scale, SlidersHorizontal, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { esInvitado, movimientosPendientes, nombreMovil, quienPide, saldoDestinatario } from '../../dominio/consultas'
-import type { Medio, TipoContraparte } from '../../dominio/tipos'
+import { Link } from 'react-router-dom'
+import { cuotaDeHoy, faltante, nombreMovil, porRendirDe, quienPide, ultimoMovil } from '../../dominio/consultas'
+import type { Cuota, Movil } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
-import { Boton, Dialogo, Dinero, Nota, Opciones, Texto, claseBoton } from '../../ui/base'
-import { Liquidaciones, Movimientos, textoSaldo } from '../../ui/Cuentas'
-import { MEDIOS, RECEPTORES, diaLocal, fechaHora, finDia, hace, inicioDia, pesos } from '../../ui/formato'
+import { Boton, Cifras, Dialogo, Dinero, Nota, Texto, claseBoton } from '../../ui/base'
+import { CUOTAS, DialogoCuota, InsigniaCuota, resumenCuota } from '../../ui/cuota'
+import { descargarExcel } from '../../ui/excel'
+import { MEDIOS, diaLocal, fechaHora, inicioDia, pesos } from '../../ui/formato'
 import { ICONO } from '../../ui/iconos'
-import { Filtrar } from '../../ui/ListaDomicilios'
-import { Acciones, Fila, Paginas, Pantalla, Redondo, Secciones } from '../../ui/pantalla'
+import { Buscar } from '../../ui/ListaDomicilios'
+import { Fila, Paginas, Redondo, Secciones } from '../../ui/pantalla'
 
-interface Cuenta { tipo: TipoContraparte; id: string }
+const diaCorto = (dia: string) => new Date(inicioDia(dia)).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 
 export function Caja() {
-  const { db } = useCuenta()
-  const porVerificar = db.pagos.filter((p) => p.estado === 'informado').length + db.entregas.filter((e) => e.estado === 'informado').length
-  const faltantes = db.domicilios.filter((d) => d.estado === 'entregado' && saldoDestinatario(db, d.id) > 0)
+  const { db, ahora } = useCuenta()
+  const valor = db.configuracion.cuotaDiaria
+  const aprobados = db.moviles.filter((m) => db.usuarios.find((u) => u.id === m.id)?.estado === 'aprobada')
+  const estados = aprobados.map((m) => cuotaDeHoy(db, m.id, ahora)?.estado)
+  const porRevisar = estados.filter((x) => x === 'informada').length
+  const atrasadas = db.cuotas.filter((c) => c.estado === 'informada').length - porRevisar
+  const faltantes = useFaltantes()
   return (
     <Secciones titulo="Caja" base="/caja" partes={[
-      { ruta: 'verificar', texto: 'Por verificar', icono: CircleCheck, detalle: porVerificar ? 'Pagos y entregas de dinero' : 'Todo está revisado', n: porVerificar, elemento: <PorVerificar /> },
-      { ruta: 'saldos', texto: 'Saldos y liquidación', icono: Wallet, detalle: 'Domiciliarios y negocios', elemento: <Saldos /> },
-      { ruta: 'faltantes', texto: 'Faltantes', icono: Scale, detalle: 'Entregas cobradas incompletas', n: faltantes.length, elemento: (
-        <Paginas items={faltantes} etiqueta="Faltantes" icono={Scale} vacio="Ninguna entrega tiene dinero pendiente." llave={(d) => d.id}>
-          {(d) => <Fila a={`/domicilio/${d.id}`} icono={ICONO.novedades} titulo={`${d.codigo} · ${quienPide(db, d.emprendimientoId)}`} detalle={db.asignaciones.filter((a) => a.domicilioId === d.id).map((a) => nombreMovil(db, a.movilId)).at(-1)} despues={<span className="font-semibold tabular-nums text-ambar-texto">{pesos(saldoDestinatario(db, d.id))}</span>} />}
+      { ruta: 'cuota', texto: 'Cuota de hoy', icono: Wallet, detalle: valor ? `${estados.filter((x) => x === 'pagada').length} de ${aprobados.length} pagaron` : 'No se está cobrando', n: porRevisar, elemento: <DeHoy moviles={aprobados} /> },
+      { ruta: 'valor', texto: 'Valor de la cuota', icono: SlidersHorizontal, detalle: valor ? `${pesos(valor)} por día` : 'Sin definir', ancho: 'forma', elemento: <Valor /> },
+      { ruta: 'cobradas', texto: 'Cuotas cobradas', icono: CalendarDays, detalle: 'Por fecha y móvil', n: atrasadas, elemento: <Cobradas /> },
+      { ruta: 'faltantes', texto: 'Faltantes', icono: Scale, detalle: 'Entregas con plata por aclarar', n: faltantes.length, elemento: (
+        <Paginas items={faltantes} etiqueta="Faltantes" icono={Scale} vacio="Ninguna entrega tiene dinero por aclarar." llave={(x) => x.id}>
+          {(x) => <Fila a={`/domicilio/${x.domicilioId}`} icono={ICONO.novedades} titulo={x.titulo} detalle={x.detalle} despues={<span className="font-semibold tabular-nums text-ambar-texto">{pesos(x.importe)}</span>} />}
         </Paginas>) },
-      { ruta: 'liquidaciones', texto: 'Liquidaciones', icono: ICONO.liquidaciones, detalle: `${db.liquidaciones.length} emitidas`, elemento: <Liquidaciones conNombre lista={db.liquidaciones} /> },
     ]} />
   )
 }
 
-interface Revision { id: string; codigo?: string; domicilioId?: string; importe: number; quien: string; medio: Medio; referencia: string; recibe: string; fecha: number; revisar: (si: boolean) => Promise<unknown> }
-function PorVerificar() {
-  const { db, ahora, hacer } = useCuenta()
-  const [abierta, setAbierta] = useState<string | null>(null)
-  const lista: Revision[] = [
-    ...db.pagos.filter((p) => p.estado === 'informado').map((p): Revision => {
-      const d = db.domicilios.find((x) => x.id === p.domicilioId)!
-      return { id: p.id, domicilioId: d.id, codigo: d.codigo, importe: p.importe, quien: `Pago de ${d.codigo}`, medio: p.medio, referencia: p.referencia, recibe: RECEPTORES[p.receptor], fecha: p.fecha, revisar: (verificar) => hacer('revisarPago', { pagoId: p.id, verificar }, verificar ? 'Pago verificado.' : 'Pago rechazado.') }
-    }),
-    ...db.entregas.filter((e) => e.estado === 'informado').map((e): Revision => ({ id: e.id, importe: e.importe, quien: `Entrega de ${nombreMovil(db, e.movilId)}`, medio: e.medio, referencia: e.referencia, recibe: 'Central', fecha: e.fecha, revisar: (verificar) => hacer('revisarEntregaDinero', { entregaId: e.id, verificar }, verificar ? 'Entrega verificada.' : 'Entrega rechazada.') })),
-  ].sort((a, b) => a.fecha - b.fecha)
-  const x = lista.find((y) => y.id === abierta)
+/** Lo que el cliente no pagó completo, y lo que un negocio dice que no le entregaron. */
+function useFaltantes() {
+  const { db } = useCuenta()
+  const lleva = (id: string) => { const m = ultimoMovil(db, id); return m ? nombreMovil(db, m) : '' }
+  return db.domicilios.filter((d) => d.estado === 'entregado').flatMap((d) => {
+    const falta = faltante(db, d.id), titulo = `${d.codigo} · ${quienPide(db, d.emprendimientoId)}`
+    const sinRecibir = db.rendiciones.some((r) => r.domicilioId === d.id && r.estado === 'rechazada') ? porRendirDe(db, d) : 0
+    return [
+      ...(falta ? [{ id: `${d.id}-f`, domicilioId: d.id, titulo, detalle: `${db.pagos.some((p) => p.domicilioId === d.id && p.tipo === 'recaudo' && p.estado === 'rechazado') ? 'La transferencia no llegó' : 'El cliente no completó'} · ${lleva(d.id)}`, importe: falta }] : []),
+      ...(sinRecibir ? [{ id: `${d.id}-r`, domicilioId: d.id, titulo, detalle: `El negocio no lo recibió · ${lleva(d.id)}`, importe: sinRecibir }] : []),
+    ]
+  })
+}
+
+const ORDEN: Record<string, number> = { informada: 0, rechazada: 1, habilitada: 2, pagada: 3 }
+function DeHoy({ moviles }: { moviles: Movil[] }) {
+  const { db, ahora } = useCuenta()
+  const [q, setQ] = useState('')
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const m = moviles.find((x) => x.id === abierto)
+  if (!db.configuracion.cuotaDiaria) return (
+    <div className="grid grow content-center justify-items-center gap-4 text-center">
+      <Redondo icono={Wallet} className="size-16! bg-azul-claro text-azul" />
+      <div className="grid gap-1"><h2 className="text-xl font-bold">Aún no cobras cuota</h2><p className="max-w-[34ch] text-suave">Todos los móviles reciben solicitudes. Cuando fijes un valor, solo les llegan a los que paguen o tú habilites.</p></div>
+      <Link to="/caja/valor" className={claseBoton()}>Fijar el valor</Link>
+    </div>
+  )
+  const lista = moviles
+    .map((x) => ({ m: x, u: db.usuarios.find((u) => u.id === x.id)!, c: cuotaDeHoy(db, x.id, ahora) }))
+    .filter(({ m, u }) => `${m.codigo} ${u.nombre}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (ORDEN[a.c?.estado ?? 'rechazada'] - ORDEN[b.c?.estado ?? 'rechazada']) || a.m.codigo.localeCompare(b.m.codigo, 'es', { numeric: true }))
   return (
     <>
-      <Paginas items={lista} etiqueta="Por verificar" icono={CircleCheck} vacio="Todo el dinero informado está revisado." llave={(y) => y.id}>
-        {(y) => <Fila alTocar={() => setAbierta(y.id)} icono={HandCoins} titulo={y.quien} detalle={`${MEDIOS[y.medio]} ${y.referencia} · ${hace(y.fecha, ahora)}`} despues={<span className="font-semibold tabular-nums">{pesos(y.importe)}</span>} />}
+      <div className="flex"><Buscar etiqueta="Buscar un móvil" valor={q} alCambiar={setQ} /></div>
+      <Paginas items={lista} clave={q} etiqueta="Cuota de hoy" icono={ICONO.moviles} vacio="Ningún móvil coincide." llave={(x) => x.m.id}>
+        {(x) => <div data-cuota={x.m.codigo} className="grid"><Fila alTocar={() => setAbierto(x.m.id)} antes={<Redondo icono={ICONO.moviles} />} titulo={`${x.m.codigo} · ${x.u.nombre}`} detalle={!x.c || x.c.estado === 'rechazada' ? `Placa ${x.m.placa}` : resumenCuota(db, x.m.id, ahora)} despues={<InsigniaCuota c={x.c} />} /></div>}
+      </Paginas>
+      {m && <DialogoCuota m={m} alCerrar={() => setAbierto(null)} />}
+    </>
+  )
+}
+
+function Valor() {
+  const { db, hacer } = useCuenta()
+  const actual = db.configuracion.cuotaDiaria
+  const [valor, setValor] = useState<number | null>(actual || null)
+  return (
+    <form className="flex grow flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valor !== null) void hacer('fijarCuota', { importe: valor }, valor ? `La cuota quedó en ${pesos(valor)} por día.` : 'Ya no se cobra cuota.') }}>
+      <Dinero etiqueta="Lo que paga cada móvil por día" required valor={valor} alCambiar={setValor} ayuda="Escribe 0 para no cobrar." />
+      <Nota>{actual ? 'El cambio aplica desde ya. Quien pagó hoy no paga de nuevo.' : 'Al guardarlo, los móviles que no hayan pagado hoy dejan de recibir solicitudes. Pueden terminar las que ya llevan.'}</Nota>
+      <Boton type="submit" disabled={valor === null || valor === actual} className="mt-auto min-h-12 lg:mt-2 lg:min-h-11">Guardar</Boton>
+    </form>
+  )
+}
+
+function Cobradas() {
+  const { db, ahora, hacer } = useCuenta()
+  const [desde, setDesde] = useState(diaLocal(ahora - 6 * 86_400_000))
+  const [hasta, setHasta] = useState(diaLocal(ahora))
+  const [abierta, setAbierta] = useState<string | null>(null)
+  // Un pago sin revisar se muestra siempre, aunque sea de otro día.
+  const lista = db.cuotas.filter((c) => c.estado === 'informada' || ((!desde || c.dia >= desde) && (!hasta || c.dia <= hasta)))
+    .sort((a, b) => Number(b.estado === 'informada') - Number(a.estado === 'informada') || b.fecha - a.fecha)
+  const pagadas = lista.filter((c) => c.estado === 'pagada')
+  const x = lista.find((c) => c.id === abierta && c.estado === 'informada')
+  const revisar = async (c: Cuota, verificar: boolean) => { if (await hacer('revisarCuota', { cuotaId: c.id, verificar }, verificar ? 'Pago confirmado.' : 'Le avisamos que el pago no llegó.')) setAbierta(null) }
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:max-w-md"><Texto etiqueta="Desde" type="date" valor={desde} alCambiar={setDesde} /><Texto etiqueta="Hasta" type="date" valor={hasta} alCambiar={setHasta} /></div>
+      <div className="flex items-end justify-between gap-3"><Cifras datos={[['Cobrado', pesos(pagadas.reduce((s, c) => s + c.importe, 0))], ['Cuotas', pagadas.length]]} />
+        <Boton variante="secundario" icono={FileSpreadsheet} disabled={!lista.length} onClick={() => descargarExcel(`cuotas ${desde} a ${hasta}`, ['Día', 'Móvil', 'Valor COP', 'Medio', 'Referencia', 'Estado', 'Registró'], lista.map((c) => [c.dia, nombreMovil(db, c.movilId), c.importe, MEDIOS[c.medio], c.referencia, CUOTAS[c.estado].t, c.registradoPor]))}>Excel</Boton></div>
+      <Paginas items={lista} clave={desde + hasta} etiqueta="Cuotas cobradas" icono={HandCoins} vacio="No hay cuotas en esas fechas." llave={(c) => c.id}>
+        {(c) => <Fila alTocar={c.estado === 'informada' ? () => setAbierta(c.id) : undefined} titulo={`${nombreMovil(db, c.movilId)}${c.importe ? ` · ${pesos(c.importe)}` : ''}`} detalle={`${diaCorto(c.dia)}${c.estado === 'habilitada' ? '' : ` · ${MEDIOS[c.medio]} ${c.referencia}`}`} despues={<InsigniaDe c={c} />} />}
       </Paginas>
       {x && (
-        <Dialogo titulo={x.quien} alCerrar={() => setAbierta(null)}>
+        <Dialogo titulo={`Cuota del ${diaCorto(x.dia)}`} alCerrar={() => setAbierta(null)}>
           <div className="flex min-h-full flex-col gap-4">
-            <p className="importe text-[1.75rem] leading-9">{pesos(x.importe)}</p>
-            <dl className="lista">{[['Medio', MEDIOS[x.medio]], ['Referencia', x.referencia || 'Sin referencia'], ['Lo recibió', x.recibe], ['Fecha', fechaHora(x.fecha)]].map(([t, v]) => <div key={t} className="flex min-h-12 items-center justify-between gap-4"><dt className="text-suave">{t}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
-            {x.domicilioId && <Link to={`/domicilio/${x.domicilioId}`} className={`${claseBoton('texto')} self-start px-0!`}>Ver el domicilio</Link>}
-            <div className="mt-auto flex gap-2 *:min-h-12 *:first:flex-1"><Boton onClick={async () => { await x.revisar(true); setAbierta(null) }}>Verificar</Boton><Boton variante="peligro" onClick={async () => { await x.revisar(false); setAbierta(null) }}>Rechazar</Boton></div>
+            <div><p className="text-sm text-suave">{nombreMovil(db, x.movilId)}</p><p className="importe text-[1.75rem] leading-9">{pesos(x.importe)}</p></div>
+            <dl className="lista">{[['Medio', MEDIOS[x.medio]], ['Referencia', x.referencia || 'Sin referencia'], ['Avisó', fechaHora(x.fecha)]].map(([t, v]) => <div key={t} className="flex min-h-12 items-center justify-between gap-4"><dt className="text-suave">{t}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+            <div className="mt-auto flex gap-2 *:min-h-12 *:first:flex-1"><Boton onClick={() => revisar(x, true)}>Sí, llegó</Boton><Boton variante="peligro" onClick={() => revisar(x, false)}>No llegó</Boton></div>
           </div>
         </Dialogo>
       )}
     </>
   )
 }
-
-function Saldos() {
-  const { db } = useCuenta()
-  const [ver, setVer] = useState<'' | TipoContraparte>('')
-  const cuentas: Cuenta[] = [...db.moviles.map((m): Cuenta => ({ tipo: 'movil', id: m.id })), ...db.emprendimientos.map((e): Cuenta => ({ tipo: 'emprendimiento', id: e.id }))]
-    .filter((c) => db.usuarios.find((u) => u.id === c.id)?.estado !== 'pendiente' && (!ver || c.tipo === ver))
-    // Un invitado solo aparece mientras haya algo por cuadrar.
-    .filter((c) => c.tipo === 'movil' || !esInvitado(db, c.id) || movimientosPendientes(db, c.tipo, c.id).length > 0)
-  const saldo = (c: Cuenta) => movimientosPendientes(db, c.tipo, c.id).reduce((s, m) => s + m.importe, 0)
-  return (
-    <>
-      <Filtrar etiqueta="Tipo de cuenta" className="w-44" valor={ver} alCambiar={setVer} opciones={{ '': 'Todas las cuentas', movil: 'Domiciliarios', emprendimiento: 'Negocios' } as Record<string, string>} />
-      <Paginas items={cuentas.sort((a, b) => Math.abs(saldo(b)) - Math.abs(saldo(a)))} clave={ver} etiqueta="Saldos" icono={Wallet} vacio="No hay cuentas." llave={(c) => c.id}>
-        {(c) => <Fila a={`/saldo/${c.tipo}/${c.id}`} antes={<Redondo icono={c.tipo === 'movil' ? ICONO.moviles : ICONO.emprendimientos} />} titulo={c.tipo === 'movil' ? nombreMovil(db, c.id) : quienPide(db, c.id)} detalle={saldo(c) === 0 ? 'Al día' : saldo(c) > 0 ? 'Debe a la central' : 'La central le debe'} despues={<span className="importe text-base">{pesos(Math.abs(saldo(c)))}</span>} />}
-      </Paginas>
-    </>
-  )
-}
-function useContraparte(): (Cuenta & { nombre: string }) | null {
-  const { tipo, id = '' } = useParams()
-  const { db } = useCuenta()
-  if ((tipo !== 'movil' && tipo !== 'emprendimiento') || !db.usuarios.some((u) => u.id === id && u.rol === tipo)) return null
-  return { tipo, id, nombre: tipo === 'movil' ? nombreMovil(db, id) : quienPide(db, id) }
-}
-export function CuentaContraparte() {
-  const { db } = useCuenta()
-  const c = useContraparte()
-  const [ajustar, setAjustar] = useState(false)
-  if (!c) return <Navigate to="/caja/saldos" replace />
-  const movimientos = movimientosPendientes(db, c.tipo, c.id)
-  const saldo = movimientos.reduce((s, m) => s + m.importe, 0)
-  return (
-    <Pantalla titulo={c.nombre} volver="/caja/saldos" pie={<Acciones>{movimientos.length ? <Link to={`/liquidar/${c.tipo}/${c.id}`} className={claseBoton()}>Liquidar</Link> : <Boton disabled>Liquidar</Boton>}<Boton variante="secundario" onClick={() => setAjustar(true)}>Hacer un ajuste</Boton></Acciones>}>
-      <div><p className="text-sm text-suave">{textoSaldo(saldo, c.nombre)}</p><p className="importe text-[1.75rem] leading-9">{pesos(Math.abs(saldo))}</p></div>
-      <Movimientos db={db} tipo={c.tipo} id={c.id} />
-      {ajustar && <Ajustar c={c} nombre={c.nombre} alCerrar={() => setAjustar(false)} />}
-    </Pantalla>
-  )
-}
-
-/** Primero se confirma qué se liquida y luego cuánto dinero se movió. */
-export function Liquidar() {
-  const { db, ahora, hacer } = useCuenta()
-  const navegar = useNavigate()
-  const c = useContraparte()
-  const [desde, setDesde] = useState(() => diaLocal(Math.min(ahora, ...(c ? movimientosPendientes(db, c.tipo, c.id) : []).map((m) => m.fecha))))
-  const [hasta, setHasta] = useState(diaLocal(ahora))
-  const [dinero, setDinero] = useState(false)
-  const [pagado, setPagado] = useState<number | null>(null)
-  const [nota, setNota] = useState('')
-  if (!c) return <Navigate to="/caja/saldos" replace />
-  const rango = desde && hasta ? ([inicioDia(desde), finDia(hasta)] as const) : null
-  const movimientos = rango ? movimientosPendientes(db, c.tipo, c.id, ...rango) : []
-  const esperado = movimientos.reduce((s, m) => s + m.importe, 0)
-  const diferencia = pagado === null ? 0 : pagado - Math.abs(esperado)
-  const total = <div className="flex items-end justify-between gap-3 border-t border-borde pt-3"><span className="text-suave">{textoSaldo(esperado, c.nombre)}</span><span className="importe text-2xl">{pesos(Math.abs(esperado))}</span></div>
-  if (!dinero)
-    return (
-      <Pantalla titulo={`Liquidar a ${c.nombre}`} volver={`/saldo/${c.tipo}/${c.id}`} progreso={{ paso: 1, de: 2 }} alEnviar={() => setDinero(true)} pie={<Acciones><Boton type="submit" disabled={!movimientos.length}>Continuar</Boton></Acciones>}>
-        <div className="grid grid-cols-2 gap-3"><Texto etiqueta="Desde" type="date" required valor={desde} alCambiar={setDesde} /><Texto etiqueta="Hasta" type="date" required valor={hasta} alCambiar={setHasta} /></div>
-        <Movimientos db={{ ...db, movimientos }} tipo={c.tipo} id={c.id} />
-        {total}
-      </Pantalla>
-    )
-  return (
-    <Pantalla titulo={`Liquidar a ${c.nombre}`} volver="/caja/saldos" alVolver={() => setDinero(false)} progreso={{ paso: 2, de: 2 }} encabezado={esperado >= 0 ? '¿Cuánto entrega?' : '¿Cuánto le paga la central?'} ancho="forma"
-      alEnviar={async () => {
-        if (!rango || pagado === null) return
-        const r = await hacer('liquidar', { contraparte: c.tipo, contraparteId: c.id, desde: rango[0], hasta: rango[1], esperado, pagado, nota }, 'Liquidación emitida.')
-        if (r) navegar(r.resultado ? `/liquidacion/${r.resultado}` : '/caja/liquidaciones', { replace: true })
-      }} pie={<Acciones><Boton type="submit" disabled={!movimientos.length || pagado === null}>Emitir comprobante</Boton></Acciones>}>
-      <Dinero etiqueta={esperado >= 0 ? `Dinero que entrega ${c.nombre}` : 'Dinero que paga la central'} valor={pagado} alCambiar={setPagado} required autoFocus />
-      {pagado !== Math.abs(esperado) && <Boton variante="accion" onClick={() => setPagado(Math.abs(esperado))}>Es exacto: {pesos(Math.abs(esperado))}</Boton>}
-      {diferencia !== 0 && <>
-        <Nota tono="ambar">{diferencia < 0 ? 'Faltan' : 'Sobran'} <b>{pesos(Math.abs(diferencia))}</b>. Quedarán como saldo pendiente, sin descuento automático.</Nota>
-        <Texto etiqueta="Explicación de la diferencia" required valor={nota} alCambiar={setNota} />
-      </>}
-      <div className="mt-auto">{total}</div>
-    </Pantalla>
-  )
-}
-
-function Ajustar({ c, nombre, alCerrar }: { c: Cuenta; nombre: string; alCerrar: () => void }) {
-  const { hacer } = useCuenta()
-  const [sentido, setSentido] = useState<'debe' | 'favor'>('debe')
-  const [importe, setImporte] = useState<number | null>(null)
-  const [motivo, setMotivo] = useState('')
-  return (
-    <Dialogo titulo={`Ajuste para ${nombre}`} alCerrar={alCerrar}>
-      <form className="grid gap-4" onSubmit={async (e) => {
-        e.preventDefault()
-        if (importe && (await hacer('registrarAjuste', { contraparte: c.tipo, contraparteId: c.id, importe: sentido === 'debe' ? importe : -importe, motivo }, 'Ajuste registrado.'))) alCerrar()
-      }}>
-        <p className="text-suave">Los movimientos confirmados no se borran: se corrigen con un ajuste que queda en auditoría.</p>
-        <Opciones etiqueta="Efecto" valor={sentido} alCambiar={setSentido} opciones={[{ v: 'debe', t: `Aumenta lo que ${nombre} debe` }, { v: 'favor', t: `Aumenta lo que la central debe a ${nombre}` }]} />
-        <Dinero etiqueta="Valor" valor={importe} alCambiar={setImporte} required />
-        <Texto etiqueta="Motivo" required valor={motivo} alCambiar={setMotivo} />
-        <Boton type="submit" disabled={!importe}>Registrar ajuste</Boton>
-      </form>
-    </Dialogo>
-  )
-}
+const InsigniaDe = ({ c }: { c: Cuota }) => (c.estado === 'rechazada' ? <span className="shrink-0 text-sm text-suave">No cuenta</span> : <InsigniaCuota c={c} />)

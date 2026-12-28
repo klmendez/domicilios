@@ -70,6 +70,8 @@ async function leerDeServidor() {
     enLinea = false
     // Sin señal se muestra lo último que recibió este equipo.
     if (!actual.db && sesionId) lectura = await get<Lectura>(guardada, tienda)
+    // Lo guardado por una versión anterior no tiene todo lo que hoy se muestra.
+    if (lectura && lectura.version !== VERSION_DB) lectura = undefined
     if (!actual.db && !lectura) return publicar({ enLinea, fallo: 'No hay conexión con el servidor. Se volverá a intentar en unos segundos.' })
   }
   // Mientras se leía pudo cambiar la sesión: esa lectura ya no corresponde.

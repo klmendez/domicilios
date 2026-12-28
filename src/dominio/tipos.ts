@@ -14,7 +14,7 @@ export interface Usuario {
   telefono: string
   rol: Rol
   subrol?: Subrol
-  /** Pide sin haber creado una cuenta: paga en el momento, no en una liquidación. */
+  /** Pide sin haber creado una cuenta: paga en el momento. */
   invitado?: boolean
   estado: EstadoCuenta
   motivoEstado?: string
@@ -63,21 +63,12 @@ export interface DireccionFrecuente extends Punto {
   etiqueta: string
 }
 
-export interface Acuerdo {
-  mensualidad: number | null
-  comisionPct: number | null
-  baseComision: 'producto' | 'domicilio' | null
-  activo: boolean
-  vigenteDesde: number
-}
-
 /** Comparte id con su Usuario. */
 export interface Emprendimiento {
   id: string
   nombre: string
   punto: Punto
   direcciones: DireccionFrecuente[]
-  acuerdo?: Acuerdo
 }
 
 export type EstadoDomicilio =
@@ -192,28 +183,27 @@ export interface Evento {
   inconsistencia?: boolean
 }
 
-export type ConceptoCargo = 'producto' | 'domicilio' | 'devolucion' | 'cancelacion' | 'comision' | 'mensualidad'
+export type ConceptoCargo = 'producto' | 'domicilio' | 'devolucion' | 'cancelacion'
 export interface Cargo {
   id: string
   domicilioId?: string
   emprendimientoId: string
   concepto: ConceptoCargo
   deudor: 'destinatario' | 'emprendimiento'
-  acreedor: 'emprendimiento' | 'central'
+  /** El producto es del negocio. El domicilio, y lo que el móvil compró con su plata, son del móvil. */
+  acreedor: 'emprendimiento' | 'movil'
   importe: number
   fecha: number
   anulado: boolean
-  /** Período AAAA-MM de una mensualidad. */
-  periodo?: string
 }
 
 export type Medio = 'efectivo' | 'nequi' | 'daviplata' | 'transferencia'
-export type Receptor = 'movil' | 'central' | 'emprendimiento'
+export type Receptor = 'movil' | 'emprendimiento'
 
 export interface Pago {
   id: string
   domicilioId: string
-  /** 'recogida': lo que paga un invitado al entregar el paquete. No reduce el saldo de quien recibe. */
+  /** 'recogida': el domicilio que paga quien envía, al entregar el paquete. No reduce el saldo de quien recibe. */
   tipo: 'abono' | 'recaudo' | 'posterior' | 'recogida'
   importe: number
   medio: Medio
@@ -226,43 +216,44 @@ export interface Pago {
   fecha: number
 }
 
-export interface EntregaDinero {
+/** El pase del día de un móvil. Es lo único que cobra la central. */
+export interface Cuota {
   id: string
   movilId: string
+  /** AAAA-MM-DD en Colombia. */
+  dia: string
+  /** Cero cuando la central lo dejó trabajar sin pagar. */
   importe: number
   medio: Medio
   referencia: string
-  estado: 'informado' | 'verificado' | 'rechazado'
+  /** Con 'pagada' o 'habilitada' le llegan solicitudes ese día. */
+  estado: 'informada' | 'pagada' | 'habilitada' | 'rechazada'
+  registradoPor: string
   fecha: number
 }
 
-export type TipoContraparte = 'movil' | 'emprendimiento'
-export interface Movimiento {
+/** Plata de un producto que el móvil le dio al negocio. No pasa por la central. */
+export interface Rendicion {
   id: string
-  contraparte: TipoContraparte
-  contraparteId: string
-  domicilioId?: string
-  concepto: string
-  /** Positivo: la contraparte debe a la central. Negativo: la central debe a la contraparte. */
-  importe: number
-  fecha: number
-  liquidacionId?: string
-}
-
-export interface Liquidacion {
-  id: string
+  domicilioId: string
   codigo: string
-  contraparte: TipoContraparte
-  contraparteId: string
-  desde: number
-  hasta: number
-  esperado: number
-  /** Dinero efectivamente entregado o pagado, siempre positivo. */
-  pagado: number
-  diferencia: number
-  nota: string
-  autorId: string
+  movilId: string
+  emprendimientoId: string
+  importe: number
+  /** 'recoger': la puso de su bolsillo antes de entregar. 'despues': ya la había cobrado. */
+  momento: 'recoger' | 'despues'
+  estado: 'informada' | 'confirmada' | 'rechazada' | 'devuelta'
   fecha: number
+}
+/** Lo que un móvil cobró por productos y todavía le debe a un negocio. */
+export interface PorRendir {
+  domicilioId: string
+  codigo: string
+  emprendimientoId: string
+  negocio: string
+  telefono: string
+  direccion: string
+  importe: number
 }
 
 export interface Zona {
@@ -281,6 +272,8 @@ export interface Configuracion {
   vigenciaEnlaceHoras: number
   abre: string
   cierra: string
+  /** Lo que paga cada móvil por el día para recibir solicitudes. En cero no se cobra. */
+  cuotaDiaria: number
 }
 
 /** De un móvil para la central. Con servidor, el audio se pide aparte al oírla. */
@@ -328,6 +321,8 @@ export interface ResumenServicio {
   sinDestino?: boolean
   /** Lo máximo que tendría que pagar el móvil en la tienda. */
   compra?: number
+  /** Lo que se cobra por el producto: el negocio puede pedirlo al recoger. */
+  cobra?: number
   distanciaKm: number
   /** De la última ubicación del móvil a la recogida, en línea recta y a 100 m. Null si no la comparte. */
   aRecogidaKm: number | null
@@ -343,11 +338,13 @@ export interface ServicioTerminado {
   zona: string
   cerrada: number
   recaudado: number
+  /** Lo que le quedó al móvil: el domicilio o la devolución. */
+  ganado: number
 }
 
 export interface Db {
   version: number
-  consecutivo: { domicilio: number; liquidacion: number; movil: number }
+  consecutivo: { domicilio: number; movil: number }
   configuracion: Configuracion
   zonas: Zona[]
   usuarios: Usuario[]
@@ -359,9 +356,8 @@ export interface Db {
   eventos: Evento[]
   cargos: Cargo[]
   pagos: Pago[]
-  entregas: EntregaDinero[]
-  movimientos: Movimiento[]
-  liquidaciones: Liquidacion[]
+  cuotas: Cuota[]
+  rendiciones: Rendicion[]
   notificaciones: Notificacion[]
   /** No existe en los datos que un equipo guardó antes de esta función. */
   notas?: NotaVoz[]
@@ -369,7 +365,7 @@ export interface Db {
   /** Resultado por id de comando: hace idempotentes los reintentos. */
   procesados: Record<string, string | null>
   /** Presente cuando los datos vienen recortados del servidor: listas que un móvil no puede calcular por sí mismo. */
-  alcance?: { ofertables: ResumenServicio[]; historial: ServicioTerminado[] }
+  alcance?: { ofertables: ResumenServicio[]; historial: ServicioTerminado[]; porRendir?: PorRendir[] }
 }
 
 // ---------------------------------------------------------------- Comandos
@@ -438,8 +434,10 @@ export interface Comandos {
   asignar: { domicilioId: string; movilId: string; asignacionPrevia: string | null; motivo: string }
   recoger: {
     domicilioId: string
-    /** Cómo pagó el invitado, si le corresponde pagar. El importe lo pone el sistema. */
-    cobro?: { medio: Medio; referencia: string }
+    /** Cómo le pagaron el domicilio al móvil, si lo paga quien envía. El importe lo pone el sistema. */
+    cobro?: { medio: Medio }
+    /** El móvil le paga el producto al negocio de una vez y lo recupera al entregar. */
+    pagaProducto?: boolean
     /** Lo que costó la compra. */
     compra?: number
   }
@@ -462,29 +460,25 @@ export interface Comandos {
     domicilioId: string
     importe: number
     medio: Medio
-    receptor: 'central' | 'emprendimiento'
+    receptor: Receptor
     referencia: string
     confirmado: boolean
   }
   revisarPago: { pagoId: string; verificar: boolean }
-  informarEntregaDinero: { importe: number; medio: Medio; referencia: string }
-  revisarEntregaDinero: { entregaId: string; verificar: boolean }
-  registrarAjuste: { contraparte: TipoContraparte; contraparteId: string; importe: number; motivo: string }
-  liquidar: {
-    contraparte: TipoContraparte
-    contraparteId: string
-    desde: number
-    hasta: number
-    /** Total que vio la persona al confirmar: si cambió, se rechaza. */
-    esperado: number
-    pagado: number
-    nota: string
-  }
-  guardarAcuerdo: { emprendimientoId: string; acuerdo: Omit<Acuerdo, 'vigenteDesde'> }
-  cobrarMensualidad: { emprendimientoId: string; periodo: string }
+  /** Un negocio confirma, o no, la plata que un móvil dice haberle dado. */
+  revisarRendicion: { rendicionIds: string[]; confirmar: boolean }
+  /** El móvil entrega al negocio lo que cobró por sus productos. `esperado` es el total que vio. */
+  pagarAlNegocio: { emprendimientoId: string; esperado: number }
+
+  /** El móvil informa que pagó el día. */
+  pagarCuota: { medio: Medio; referencia: string }
+  revisarCuota: { cuotaId: string; verificar: boolean }
+  /** La central recibe el pago en persona, lo deja trabajar sin pagar o le retira el acceso de hoy. */
+  habilitarMovil: { movilId: string; como: 'pagada' | 'sin_pago' | 'quitar'; medio: Medio }
+  fijarCuota: { importe: number }
 
   guardarZona: { zonaId: string | null; zona: Omit<Zona, 'id'> }
-  guardarConfiguracion: Configuracion
+  guardarConfiguracion: Omit<Configuracion, 'cuotaDiaria'>
   enviarNota: { domicilioId?: string; segundos: number; audio: string }
   oirNota: { notaId: string }
   marcarLeidas: Record<string, never>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { domiciliosVisibles, historialMovil, serviciosOfertables, vistaPublica } from '../src/dominio/consultas'
-import { Escenario, FOTO, efectivo } from './ayudas'
+import { Escenario, FOTO, efectivo, transferencia } from './ayudas'
 
 let e: Escenario
 beforeEach(() => { e = new Escenario() })
@@ -19,7 +19,7 @@ describe('acceso cruzado', () => {
     const id = e.aceptado()
     const m = usuario('m-012')
     expect(domiciliosVisibles(e.db, m)).toEqual([])
-    const resumen = JSON.stringify(serviciosOfertables(e.db, m))
+    const resumen = JSON.stringify(serviciosOfertables(e.db, m, e.ahora))
     expect(resumen).toContain('DOM-')
     for (const privado of ['Ana', '0000000', e.dom(id).entrega.direccion]) expect(resumen).not.toContain(privado)
     e.asignar(id)
@@ -44,17 +44,22 @@ describe('acceso cruzado', () => {
 describe('subroles de la central', () => {
   it('despacho no maneja dinero y caja no asigna', () => {
     const id = e.aceptado()
-    expect(() => e.hacer('c-despacho', 'registrarAjuste', { contraparte: 'movil', contraparteId: 'm-012', importe: 100, motivo: 'x' })).toThrow(/permiso/)
+    e.pedir({ abono: { importe: 1000, medio: 'nequi', referencia: 'N-9', confirmado: false } })
+    expect(() => e.hacer('c-despacho', 'revisarPago', { pagoId: e.db.pagos[0].id, verificar: true })).toThrow(/permiso/)
     expect(() => e.hacer('c-caja', 'asignar', { domicilioId: id, movilId: 'm-012', asignacionPrevia: null, motivo: '' })).toThrow(/permiso/)
   })
   it('nadie eleva sus propios permisos', () => {
     expect(() => e.hacer('c-caja', 'cambiarSubrol', { usuarioId: 'c-caja', subrol: 'administracion' })).toThrow(/permiso/)
     expect(() => e.hacer('c-admin', 'cambiarSubrol', { usuarioId: 'c-admin', subrol: 'administracion' })).toThrow(/propios/)
   })
-  it('el emprendimiento no verifica recaudos del servicio', () => {
+  it('cada negocio confirma lo que le transfieren a él, y nadie más', () => {
     const id = e.recogido()
-    e.entregar(id, [{ medio: 'nequi', importe: 57000, receptor: 'emprendimiento', referencia: 'N1' }])
-    expect(() => e.hacer('e-postres', 'revisarPago', { pagoId: e.db.pagos[0].id, verificar: true })).toThrow(/central/)
+    e.entregar(id, [efectivo(7000), transferencia(50000, 'emprendimiento')])
+    const x = { pagoId: e.db.pagos.find((p) => p.estado === 'informado')!.id, verificar: true }
+    expect(() => e.hacer('e-moda', 'revisarPago', x)).toThrow(/no existe/)
+    expect(() => e.hacer('m-012', 'revisarPago', x)).toThrow()
+    e.hacer('e-postres', 'revisarPago', x)
+    expect(e.db.pagos.find((p) => p.id === x.pagoId)!.estado).toBe('verificado')
   })
 })
 

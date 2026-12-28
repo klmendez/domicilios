@@ -302,10 +302,3 @@
   *, *::before, *::after, ::backdrop { transition-duration: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }
 html[data-movimiento='reducido'] :is(*, *::before, *::after, *::backdrop) { transition-duration: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
-
-/* Al imprimir un comprobante, solo sale el comprobante completo. */
-@media print {
-  body:has(.comprobante) :not(:has(.comprobante), .comprobante, .comprobante *) { display: none !important; }
-  body:has(.comprobante) :has(.comprobante) { display: block; height: auto; overflow: visible; padding: 0; animation: none; }
-  .comprobante { display: block !important; }
-}

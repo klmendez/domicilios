@@ -1,4 +1,4 @@
-import { asignacionVigente } from '../src/dominio/consultas'
+import { asignacionVigente, cobroAlRecoger } from '../src/dominio/consultas'
 import { ejecutar } from '../src/dominio/motor'
 import { IMAGEN_FICTICIA, PUNTOS, crearSemilla } from '../src/dominio/semilla'
 import type { Comandos, Db, TipoComando } from '../src/dominio/tipos'
@@ -14,8 +14,8 @@ export class Escenario {
   constructor() {
     this.db = crearSemilla(T0)
     Object.assign(this.db, {
-      domicilios: [], ofertas: [], asignaciones: [], eventos: [], cargos: [], pagos: [], entregas: [],
-      movimientos: [], liquidaciones: [], notificaciones: [], auditoria: [], procesados: {},
+      domicilios: [], ofertas: [], asignaciones: [], eventos: [], cargos: [], pagos: [], rendiciones: [],
+      notificaciones: [], auditoria: [], procesados: {},
     })
   }
   hacer<K extends TipoComando>(actorId: string | null, tipo: K, datos: Comandos[K], id = `cmd-${++this.n}`): string {
@@ -39,10 +39,10 @@ export class Escenario {
   asignar(domicilioId: string, movilId = 'm-012', motivo = '') {
     this.hacer('c-despacho', 'asignar', { domicilioId, movilId, motivo, asignacionPrevia: asignacionVigente(this.db, domicilioId)?.id ?? null })
   }
-  recogido(datos: Partial<Comandos['crearDomicilio']> = {}, parteEmprendimiento?: number) {
+  recogido(datos: Partial<Comandos['crearDomicilio']> = {}, parteEmprendimiento?: number, pagaProducto = false) {
     const id = this.aceptado(datos, parteEmprendimiento)
     this.asignar(id)
-    this.hacer('m-012', 'recoger', { domicilioId: id })
+    this.hacer('m-012', 'recoger', { domicilioId: id, pagaProducto, ...(cobroAlRecoger(this.db, this.dom(id)) && { cobro: { medio: 'efectivo' } }) })
     return id
   }
   entregar(domicilioId: string, recaudos: Comandos['entregar']['recaudos'], nota = '', id?: string) {
@@ -53,4 +53,4 @@ export class Escenario {
   }
 }
 export const efectivo = (importe: number) => ({ medio: 'efectivo' as const, importe, receptor: 'movil' as const, referencia: '' })
-export const transferencia = (importe: number, receptor: 'central' | 'emprendimiento') => ({ medio: 'nequi' as const, importe, receptor, referencia: `N-${importe}` })
+export const transferencia = (importe: number, receptor: 'movil' | 'emprendimiento') => ({ medio: 'nequi' as const, importe, receptor, referencia: `N-${importe}` })

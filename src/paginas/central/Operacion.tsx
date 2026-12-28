@@ -1,14 +1,15 @@
 import { ChevronRight, CircleCheck, Phone, Route, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ESTADOS_ACTIVOS_MOVIL, agrupar, cuposUsados, estadoMovil, impedimentoMovil, paradas, porSitio, serviciosActivos, solicitudPorAtender, type EstadoMovil } from '../../dominio/consultas'
+import { ESTADOS_ACTIVOS_MOVIL, SIN_CUOTA, agrupar, cuposUsados, estadoMovil, impedimentoMovil, paradas, porSitio, serviciosActivos, solicitudPorAtender, type EstadoMovil } from '../../dominio/consultas'
 import type { EstadoDomicilio, Movil } from '../../dominio/tipos'
 import { useCuenta } from '../../datos/sesion'
 import { Mapa } from '../../mapa/Mapa'
 import { marcasSitios, useRutasServicios } from '../../mapa/servicios'
 import { marcaMovil, type Marca } from '../../mapa/tipos'
 import type { Accion } from '../../ui/acciones'
-import { BotonIcono, Datos, EstadoDeMovil, Incrustado, Nota, Segmentos, Telefono, claseBoton } from '../../ui/base'
+import { Boton, BotonIcono, Datos, EstadoDeMovil, Incrustado, Nota, Segmentos, Telefono, claseBoton } from '../../ui/base'
+import { DialogoCuota } from '../../ui/cuota'
 import { coloresPedidos } from '../../ui/pedido'
 import { Cabecera } from '../../ui/cabecera'
 import { Ficha, useMapaServicio } from '../../ui/Ficha'
@@ -172,6 +173,7 @@ export function MapaCentral() {
 function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; alAbrir: (id: string) => void }) {
   const { db, ahora } = useCuenta()
   const u = db.usuarios.find((x) => x.id === m.id)!
+  const [cuota, setCuota] = useState(false)
   const estado = estadoMovil(db, m, ahora)
   const impedimento = impedimentoMovil(db, m, ahora)
   const servicios = serviciosActivos(db, m.id)
@@ -184,7 +186,9 @@ function FichaMovil({ m, alCerrar, alAbrir }: { m: Movil; alCerrar: () => void; 
       </header>
       <div className="grid gap-4 px-4 text-sm">
         {estado === 'sin_senal' && <Nota tono="ambar">El mapa muestra la última posición recibida, no dónde está ahora.</Nota>}
-        {impedimento && estado !== 'desconectado' && <Nota tono="ambar">No puede recibir servicios: {impedimento.toLowerCase()}.</Nota>}
+        {impedimento && (estado !== 'desconectado' || impedimento === SIN_CUOTA) && <Nota tono="ambar">No puede recibir servicios: {impedimento.toLowerCase()}.</Nota>}
+        {impedimento === SIN_CUOTA && <Boton variante="accion" onClick={() => setCuota(true)}>Registrar la cuota</Boton>}
+        {cuota && <DialogoCuota m={m} alCerrar={() => setCuota(false)} />}
         <Datos filas={[
           ['Teléfono', <Telefono n={u.telefono} />],
           ['Ubicación', p ? `${hace(p.capturada, ahora)}${p.simulada ? ' (simulada)' : ''}` : 'No la comparte'],

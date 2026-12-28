@@ -1,14 +1,14 @@
 // El servidor y la demo deben comportarse igual: se lanza la misma secuencia de acciones
 // al azar (muchas inválidas a propósito) contra los dos y se compara todo.
 import { expect } from 'vitest'
-import { asignacionVigente, cobroAlRecoger, delEnvio, historialMovil, porDecidirJuntas, saldoContraparte, saldoDestinatario, serviciosOfertables, vistaPublica } from '../src/dominio/consultas'
+import { asignacionVigente, cobroAlRecoger, delEnvio, historialMovil, porDecidirJuntas, porRendir, productoAdelantado, rendicionesVivas, saldoDestinatario, saldoProducto, serviciosOfertables, vistaPublica } from '../src/dominio/consultas'
 import { ErrorDominio, ejecutar } from '../src/dominio/motor'
 import { IMAGEN_FICTICIA, PUNTOS } from '../src/dominio/semilla'
 import type { Comando, Comandos, Db, TipoComando } from '../src/dominio/tipos'
 import { DIA, escenario, llamar } from './servidor'
 
 const FOTO = { tipo: 'foto' as const, valor: IMAGEN_FICTICIA }
-export const LISTAS = ['zonas', 'usuarios', 'moviles', 'emprendimientos', 'domicilios', 'ofertas', 'asignaciones', 'eventos', 'cargos', 'pagos', 'entregas', 'movimientos', 'liquidaciones', 'notificaciones', 'auditoria'] as const
+export const LISTAS = ['zonas', 'usuarios', 'moviles', 'emprendimientos', 'domicilios', 'ofertas', 'asignaciones', 'eventos', 'cargos', 'pagos', 'cuotas', 'rendiciones', 'notificaciones', 'auditoria'] as const
 
 /** Cambia cada identificador por su lugar en la lista y quita los campos vacíos. */
 function normal(original: Db): unknown {
@@ -42,10 +42,9 @@ export async function comparar(semilla: number) {
   const { pg, leer, admin, despacho, caja, negocios: fijos, invitado, moviles } = await escenario()
   const negocios = [...fijos, invitado]
   const z = azar(semilla)
-  let db: Db = { ...(await leer(admin)), procesados: {} }
+  let db: Db = { ...(await leer(admin)), alcance: undefined, procesados: {} }
   const [{ n: consecutivoD }] = (await pg.query<{ n: number }>("select valor n from public.consecutivos where nombre = 'domicilio'")).rows
-  const [{ n: consecutivoL }] = (await pg.query<{ n: number }>("select valor n from public.consecutivos where nombre = 'liquidacion'")).rows
-  db.consecutivo = { domicilio: consecutivoD, liquidacion: consecutivoL, movil: 3 }
+  db.consecutivo = { domicilio: consecutivoD, movil: 3 }
   // leer() no entrega los códigos de entrega ni los avisos de los demás: se completan aparte.
   for (const { id, codigo_entrega } of (await pg.query<{ id: string; codigo_entrega: string }>('select id, codigo_entrega from public.domicilios')).rows) db.domicilios.find((d) => d.id === id)!.codigoEntrega = codigo_entrega
   const avisosPrevios = db.notificaciones.length
@@ -67,10 +66,30 @@ export async function comparar(semilla: number) {
     // Empareja los identificadores que creó cada lado.
     const s = await leer(admin)
     if (tipo === 'crearDomicilio' || tipo === 'pedirMovil') for (let j = antes.domicilios.length; j < db.domicilios.length; j++) await pg.query('update public.domicilios set codigo_entrega = $1 where id = $2', [db.domicilios[j].codigoEntrega, s.domicilios[j].id])
-    for (const l of ['domicilios', 'pagos', 'entregas', 'asignaciones', 'zonas'] as const) if (db[l].length !== antes[l].length) db[l].forEach((x, i) => alServidor.set(x.id, s[l][i].id))
+    for (const l of ['domicilios', 'pagos', 'cuotas', 'rendiciones', 'asignaciones', 'zonas'] as const) if (db[l].length !== antes[l].length) db[l].forEach((x, i) => alServidor.set(x.id, s[l][i].id))
     expect(normal(s), tipo).toEqual(normal(db))
   }
 
+  // La cuota del día: sin pagarla o sin que la central habilite, no hay solicitudes.
+  await lanzar(moviles[0], 'pagarCuota', { medio: 'efectivo', referencia: '' })
+  await lanzar(caja, 'habilitarMovil', { movilId: moviles[0], como: 'pagada', medio: 'efectivo' })
+  await lanzar(moviles[0], 'fijarCuota', { importe: 100 })
+  await lanzar(despacho, 'fijarCuota', { importe: 5000 })
+  await lanzar(moviles[0], 'cambiarDisponibilidad', { disponible: true })
+  await lanzar(moviles[0], 'pagarCuota', { medio: 'nequi', referencia: '' })
+  await lanzar(moviles[0], 'pagarCuota', { medio: 'nequi', referencia: 'Q1' })
+  await lanzar(moviles[0], 'pagarCuota', { medio: 'nequi', referencia: 'Q2' })
+  await lanzar(moviles[0], 'revisarCuota', { cuotaId: db.cuotas[0].id, verificar: true })
+  await lanzar(caja, 'revisarCuota', { cuotaId: db.cuotas[0].id, verificar: false })
+  await lanzar(moviles[0], 'pagarCuota', { medio: 'nequi', referencia: 'Q3' })
+  await lanzar(despacho, 'revisarCuota', { cuotaId: db.cuotas[1].id, verificar: true })
+  await lanzar(caja, 'revisarCuota', { cuotaId: db.cuotas[1].id, verificar: true })
+  await lanzar(caja, 'habilitarMovil', { movilId: moviles[1], como: 'quitar', medio: 'efectivo' })
+  await lanzar(caja, 'habilitarMovil', { movilId: moviles[1], como: 'sin_pago', medio: 'efectivo' })
+  await lanzar(caja, 'habilitarMovil', { movilId: moviles[1], como: 'sin_pago', medio: 'efectivo' })
+  await lanzar(moviles[2], 'pagarCuota', { medio: 'efectivo', referencia: '' })
+  await lanzar(admin, 'habilitarMovil', { movilId: moviles[2], como: 'pagada', medio: 'efectivo' })
+  await lanzar(admin, 'habilitarMovil', { movilId: moviles[2], como: 'pagada', medio: 'efectivo' })
   for (const m of moviles) await lanzar(m, 'cambiarDisponibilidad', { disponible: true })
   // Un domiciliario pedido sin destino, de principio a fin: no se deja a la suerte.
   const [local] = fijos, [lleva] = moviles, fuera = { direccion: 'Lejos', lat: 4.6, lng: -74 }
@@ -90,8 +109,35 @@ export async function comparar(semilla: number) {
   await lanzar(lleva, 'completarEntrega', anotada)
   await lanzar(lleva, 'entregar', { domicilioId: suelto, recaudos: [], prueba: { tipo: 'codigo', valor: '' }, nota: '' })
   await lanzar(lleva, 'entregar', { domicilioId: suelto, recaudos: [{ medio: 'efectivo', importe: saldoDestinatario(db, suelto) - 1000, receptor: 'movil', referencia: '' }], prueba: FOTO, nota: 'Faltó un billete' })
-  await lanzar(caja, 'registrarPago', { domicilioId: suelto, importe: 1000, medio: 'efectivo', receptor: 'central', referencia: '', confirmado: true })
+  await lanzar(caja, 'registrarPago', { domicilioId: suelto, importe: 1000, medio: 'efectivo', receptor: 'movil', referencia: '', confirmado: true })
   expect(db.domicilios.at(-1)!.estado).toBe('entregado')
+  // El producto cobrado va del móvil al negocio, que lo confirma.
+  await lanzar(lleva, 'pagarAlNegocio', { emprendimientoId: local, esperado: 1 })
+  await lanzar(lleva, 'pagarAlNegocio', { emprendimientoId: local, esperado: 20000 })
+  await lanzar(lleva, 'pagarAlNegocio', { emprendimientoId: local, esperado: 20000 })
+  await lanzar(fijos[1], 'revisarRendicion', { rendicionIds: [db.rendiciones[0].id], confirmar: true })
+  await lanzar(local, 'revisarRendicion', { rendicionIds: [db.rendiciones[0].id], confirmar: false })
+  await lanzar(lleva, 'pagarAlNegocio', { emprendimientoId: local, esperado: 20000 })
+  await lanzar(local, 'revisarRendicion', { rendicionIds: [db.rendiciones[1].id], confirmar: true })
+  // Contraentrega: el móvil lo paga al recoger, el paquete cambia de manos y termina devuelto.
+  const contra = async () => {
+    await lanzar(local, 'pedirMovil', { recogida: PUNTOS.centro, producto: 'Torta', quienPaga: 'emprendimiento' })
+    const id = db.domicilios.at(-1)!.id
+    await lanzar(despacho, 'asignar', { domicilioId: id, movilId: lleva, asignacionPrevia: null, motivo: '' })
+    await lanzar(lleva, 'completarEntrega', { ...anotada, domicilioId: id })
+    await lanzar(lleva, 'recoger', { domicilioId: id, pagaProducto: true })
+    await lanzar(lleva, 'recoger', { domicilioId: id, cobro: { medio: 'nequi' }, pagaProducto: true })
+    return id
+  }
+  const entregado = await contra(), devuelto = await contra()
+  await lanzar(lleva, 'entregar', { domicilioId: entregado, recaudos: [{ medio: 'nequi', importe: 40000, receptor: 'emprendimiento', referencia: 'X' }], prueba: FOTO, nota: '' })
+  await lanzar(lleva, 'entregar', { domicilioId: entregado, recaudos: [{ medio: 'nequi', importe: 40000, receptor: 'movil', referencia: '' }], prueba: FOTO, nota: '' })
+  await lanzar(despacho, 'asignar', { domicilioId: devuelto, movilId: moviles[1], asignacionPrevia: asignacionVigente(db, devuelto)!.id, motivo: 'Pinchazo' })
+  await lanzar(moviles[1], 'recoger', { domicilioId: devuelto, pagaProducto: true })
+  await lanzar(moviles[1], 'recoger', { domicilioId: devuelto })
+  await lanzar(moviles[1], 'reportarNovedad', { domicilioId: devuelto, motivo: 'cliente_rechaza', detalle: 'No la quiso' })
+  await lanzar(despacho, 'resolverNovedad', { domicilioId: devuelto, decision: 'devolver', importe: 9000, nota: 'Ok' })
+  await lanzar(moviles[1], 'confirmarDevolucion', { domicilioId: devuelto, prueba: FOTO })
   for (let i = 0; i < 420; i++) {
     const d = db.domicilios.length ? z.uno(db.domicilios.slice(-12)) : undefined
     const dueno = d && (z.si(0.93) ? d.emprendimientoId : z.uno(negocios))
@@ -116,23 +162,31 @@ export async function comparar(semilla: number) {
         ...(conAbono && { abono: { importe: z.uno([10000, 60000]), medio: z.uno(['nequi', 'efectivo'] as const), referencia: z.si(0.9) ? `A${i}` : '', confirmado: z.si(0.6) } }),
         ...(z.si(0.45) && { otras: Array.from({ length: z.uno([1, 2, 4, 5]) }, (_, j) => otra(j)) }),
       })
-    } else if (accion === 1) await lanzar(cajero, 'registrarAjuste', { contraparte: 'movil', contraparteId: z.uno(moviles), importe: z.uno([-5000, 0, 3000]), motivo: z.si(0.9) ? 'Prueba' : '' })
-    else if (accion === 2) {
-      const tipo = z.uno(['movil', 'emprendimiento'] as const), id = z.uno(tipo === 'movil' ? moviles : negocios)
-      const esperado = saldoContraparte(db, tipo, id)
-      await lanzar(cajero, 'liquidar', { contraparte: tipo, contraparteId: id, desde: 0, hasta: Date.now() + DIA, esperado: esperado + (z.si(0.1) ? 1 : 0), pagado: Math.max(0, Math.abs(esperado) - (z.si(0.4) ? 1000 : 0)), nota: z.si(0.7) ? 'Falta un billete' : '' })
+    } else if (accion === 1) {
+      const m = z.uno(moviles)
+      if (z.si(0.4)) await lanzar(z.uno([caja, despacho, negocios[0]]), 'habilitarMovil', { movilId: m, como: z.uno(['pagada', 'sin_pago', 'quitar'] as const), medio: 'efectivo' })
+      // Se le vuelve a habilitar para que la operación no se detenga.
+      if (!db.cuotas.some((c) => c.movilId === m && (c.estado === 'pagada' || c.estado === 'habilitada'))) await lanzar(caja, 'habilitarMovil', { movilId: m, como: z.uno(['pagada', 'sin_pago'] as const), medio: 'nequi' })
+      await lanzar(m, 'cambiarDisponibilidad', { disponible: true })
+    } else if (accion === 2) {
+      const m = z.uno(moviles), debe = porRendir({ ...db, alcance: undefined }, m)[0]
+      const e = debe?.emprendimientoId ?? z.uno(negocios)
+      await lanzar(m, 'pagarAlNegocio', { emprendimientoId: e, esperado: porRendir({ ...db, alcance: undefined }, m).filter((x) => x.emprendimientoId === e).reduce((t, x) => t + x.importe, 0) + (z.si(0.1) ? 1 : 0) })
     } else if (accion === 3) {
-      const pendiente = db.entregas.find((e) => e.estado === 'informado')
-      if (pendiente) await lanzar(cajero, 'revisarEntregaDinero', { entregaId: pendiente.id, verificar: z.si(0.7) })
-      else await lanzar(z.uno(moviles), 'informarEntregaDinero', { importe: z.uno([0, 10000, 2500.5]), medio: z.uno(['efectivo', 'nequi'] as const), referencia: z.si(0.7) ? `E${i}` : '' })
+      const e = z.uno(negocios), suyas = db.rendiciones.filter((r) => r.emprendimientoId === e && (r.estado === 'informada' || z.si(0.03))).map((r) => r.id)
+      await lanzar(z.si(0.95) ? e : negocios[0], 'revisarRendicion', { rendicionIds: suyas, confirmar: z.si(0.75) })
     } else if (accion === 4) {
       const p = db.pagos.length ? (db.pagos.find((x) => x.estado === 'informado') ?? z.uno(db.pagos)) : undefined
-      if (p) await lanzar(z.si(0.7) ? cajero : z.uno(negocios), 'revisarPago', { pagoId: p.id, verificar: z.si(0.7) })
-    } else if (accion === 5) await lanzar(admin, 'guardarAcuerdo', { emprendimientoId: z.uno(negocios), acuerdo: { mensualidad: z.uno([null, 30000]), comisionPct: z.uno([null, 10, 2.5]), baseComision: z.uno([null, 'producto', 'domicilio'] as const), activo: z.si(0.7) } })
-    else if (accion === 6) await lanzar(cajero, 'cobrarMensualidad', { emprendimientoId: z.uno(negocios), periodo: z.uno([`20${z.entero(27, 60)}-0${z.entero(1, 9)}`, '2026-13']) })
+      if (p) await lanzar(z.si(0.5) ? cajero : db.domicilios.find((x) => x.id === p.domicilioId)!.emprendimientoId, 'revisarPago', { pagoId: p.id, verificar: z.si(0.7) })
+    } else if (accion === 5) await lanzar(z.uno(moviles), 'pagarCuota', { medio: z.uno(['efectivo', 'nequi'] as const), referencia: z.si(0.7) ? `E${i}` : '' })
+    else if (accion === 6) {
+      const c = db.cuotas.find((x) => x.estado === 'informada')
+      if (c) await lanzar(operador, 'revisarCuota', { cuotaId: c.id, verificar: z.si(0.6) })
+      else await lanzar(operador, 'fijarCuota', { importe: z.uno([5000, 6000, -1, 2500.5]) })
+    }
     else if (accion === 7) {
-      await lanzar(z.uno([dueno!, operador]), 'registrarPago', { domicilioId: d.id, importe: z.uno([1000, saldoDestinatario(db, d.id), 9_000_000]), medio: z.uno(['daviplata', 'efectivo'] as const), receptor: z.uno(['central', 'emprendimiento'] as const), referencia: z.si(0.8) ? `P${z.entero(1, 4)}` : '', confirmado: z.si(0.5) })
-      await lanzar(cajero, 'registrarPago', { domicilioId: d.id, importe: 1000, medio: 'efectivo', receptor: 'central', referencia: '', confirmado: true })
+      await lanzar(z.uno([dueno!, operador]), 'registrarPago', { domicilioId: d.id, importe: z.uno([1000, saldoDestinatario(db, d.id), 9_000_000]), medio: z.uno(['daviplata', 'efectivo'] as const), receptor: z.uno(['movil', 'emprendimiento'] as const), referencia: z.si(0.8) ? `P${z.entero(1, 4)}` : '', confirmado: z.si(0.5) })
+      await lanzar(cajero, 'registrarPago', { domicilioId: d.id, importe: 1000, medio: 'efectivo', receptor: z.uno(['movil', 'emprendimiento'] as const), referencia: '', confirmado: true })
     } else if (accion === 8) await lanzar(z.si(0.6) ? dueno! : operador, 'cancelar', { domicilioId: d.id, motivo: z.si(0.9) ? 'Ya no' : '', importe: z.uno([0, 0, 4000]) })
     else if (accion === 9) await lanzar(z.uno([dueno!, operador]), z.uno(['revocarEnlace', 'renovarEnlace'] as const), { domicilioId: d.id })
     else if (accion === 10) {
@@ -153,7 +207,7 @@ export async function comparar(semilla: number) {
         case 'aceptado': case 'asignado': case 'devolucion_en_curso':
           if (d.estado === 'aceptado' && z.si(0.4)) await lanzar(z.uno(moviles), z.si(0.8) ? 'ofertar' : 'retirarOferta', { domicilioId: d.id })
           else if (d.estado === 'asignado' && z.si(d.destino === 'pendiente' ? 0.7 : 0.08)) await lanzar(quien, 'completarEntrega', { domicilioId: d.id, destinatario: { nombre: z.si(0.95) ? 'Beto' : '', telefono: z.si(0.95) ? '000 000 0300' : '12' }, entrega: z.si(0.93) ? z.uno(Object.values(PUNTOS)) : { direccion: 'Lejos', lat: 4.6, lng: -74 }, indicaciones: 'Piso 2', valorProducto: z.uno([0, 40000]) })
-          else if (d.estado === 'asignado' && z.si(0.64)) await lanzar(quien, 'recoger', { domicilioId: d.id, ...(z.si(delEnvio(db, d).some((x) => cobroAlRecoger(db, x)) ? 0.85 : 0.1) && { cobro: { medio: z.uno(['efectivo', 'nequi'] as const), referencia: z.si(0.8) ? `C${i}` : '' } }), ...(d.tipo === 'compra' && z.si(0.9) && { compra: z.uno([18500, 25000, 26000]) }) })
+          else if (d.estado === 'asignado' && z.si(0.64)) await lanzar(quien, 'recoger', { domicilioId: d.id, ...(z.si(delEnvio(db, d).some((x) => cobroAlRecoger(db, x)) ? 0.85 : 0.1) && { cobro: { medio: z.uno(['efectivo', 'nequi'] as const) } }), ...(z.si(saldoProducto(db, d.id) > 0 && !productoAdelantado(db, d.id) ? 0.5 : 0.05) && { pagaProducto: true }), ...(d.tipo === 'compra' && z.si(0.9) && { compra: z.uno([18500, 25000, 26000]) }) })
           else if (d.estado === 'asignado' && z.si(0.4)) await lanzar(quien, 'reportarNovedad', { domicilioId: d.id, motivo: 'otro', detalle: 'Llueve' })
           else if (d.estado === 'devolucion_en_curso' && z.si(0.8)) await lanzar(quien, 'confirmarDevolucion', { domicilioId: d.id, prueba: z.uno([FOTO, { tipo: 'codigo' as const, valor: '1' }]) })
           else await lanzar(operador, 'asignar', { domicilioId: d.id, movilId: z.uno(moviles), asignacionPrevia: z.si(0.75) ? (vigente?.id ?? null) : moviles[0], motivo: z.si(0.8) ? 'Pinchazo' : '' }); break
@@ -162,8 +216,9 @@ export async function comparar(semilla: number) {
           const parte = z.uno([0, 0, 1000]), a = Math.floor(saldo / 2)
           const recaudos: Comandos['entregar']['recaudos'] = saldo === 0 ? [] : z.uno([
             [{ medio: 'efectivo', importe: saldo - parte, receptor: 'movil', referencia: '' }],
-            [{ medio: 'nequi', importe: saldo, receptor: 'central', referencia: `T${i}` }],
+            [{ medio: 'nequi', importe: saldo, receptor: 'movil', referencia: '' }],
             [{ medio: 'efectivo', importe: a, receptor: 'movil', referencia: '' }, { medio: 'daviplata', importe: saldo - a, receptor: 'emprendimiento', referencia: z.si(0.9) ? `T${i}` : '' }],
+            ...(saldoProducto(db, d.id) ? [[...(saldo > saldoProducto(db, d.id) ? [{ medio: 'efectivo' as const, importe: saldo - saldoProducto(db, d.id), receptor: 'movil' as const, referencia: '' }] : []), { medio: 'nequi' as const, importe: saldoProducto(db, d.id), receptor: 'emprendimiento' as const, referencia: `T${i}` }]] : []),
             [{ medio: 'efectivo', importe: saldo + 1, receptor: 'movil', referencia: '' }],
           ])
           await lanzar(quien, 'entregar', { domicilioId: d.id, recaudos, prueba: z.uno([FOTO, { tipo: 'codigo' as const, valor: z.si(0.8) ? d.codigoEntrega : '0' }]), nota: z.si(0.6) ? 'Quedó debiendo' : '' }); break
@@ -186,7 +241,9 @@ export async function comparar(semilla: number) {
         expect((mio.alcance.ofertables as { distanciaKm: number }[]).map((x) => ({ ...sinId(x), distanciaKm: x.distanciaKm.toFixed(6) }))).toEqual(serviciosOfertables({ ...db, alcance: undefined }, u).map((x) => ({ ...sinId(x), distanciaKm: x.distanciaKm.toFixed(6) })))
         const orden = (l: object[]) => l.map((x) => JSON.stringify(sinId(x), Object.keys(x).sort())).sort()
         expect(orden(mio.alcance.historial as object[])).toEqual(orden(historialMovil({ ...db, alcance: undefined }, m)))
-        expect(saldoContraparte(mio, 'movil', m)).toBe(saldoContraparte(db, 'movil', m))
+        const sinIds = (l: ReturnType<typeof porRendir>) => l.map(({ codigo, negocio, telefono, direccion, importe }) => ({ codigo, negocio, telefono, direccion, importe }))
+        expect(sinIds(porRendir(mio, m))).toEqual(sinIds(porRendir({ ...db, alcance: undefined }, m)))
+        expect(rendicionesVivas(mio, mio.domicilios[0]?.id ?? '').length).toBe(rendicionesVivas(s, mio.domicilios[0]?.id ?? '').length)
         for (const v of mio.domicilios) expect(saldoDestinatario(mio, v.id)).toBe(saldoDestinatario(s, v.id))
       }
       for (const [j, x] of db.domicilios.entries()) if (x.seguimiento) {
